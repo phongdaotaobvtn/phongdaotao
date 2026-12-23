@@ -1,0 +1,145 @@
+# Tra cứu hồ sơ CME
+
+Trang cho học viên và giảng viên xem các khóa đã tham gia, số giấy, ngày cấp, giờ quy đổi và tình trạng cấp. Nhập **họ tên và ngày sinh** để tìm các dòng khớp trên cả sáu nhóm hồ sơ. Nếu ngày sinh không dùng được, có thể tra bằng họ tên, nhóm hồ sơ và số giấy chứng nhận hoặc chứng chỉ. Sau khi duyệt, trang mở ở mục **Tất cả** với mọi hồ sơ đã xác minh, xếp mới nhất trước. Tìm theo tên khóa không cần dấu hoặc số giấy. Nút **Mới → cũ** đảo thứ tự. Có thể lọc đồng thời theo trạng thái, tháng và nhóm, rồi chọn **Xóa bộ lọc** để xem lại toàn bộ. Các thao tác này chỉ áp dụng trên những dòng đã trả về cho phiên hiện tại.
+
+## Xem bản thử
+
+Dùng Python 3.10 trở lên tại thư mục dự án.
+
+```powershell
+python scripts/build_pages.py
+python -m unittest discover -s tests -v
+```
+
+Khi chưa đặt `CME_ORIGIN`, mở [trang dùng thử](.local/pages/index.html) bằng trình duyệt. Chọn ngày sinh mẫu **03/04/1990** rồi **Tra cứu**. Kết quả gồm 3 hồ sơ với 57,5 giờ. Thử lọc **Đang xử lý** rồi chọn **Tháng 07/2026** hoặc tìm từ khóa `cap cuu`. Bấm **Tra cứu lại** và chọn **18/09/1992**. Người mẫu thứ hai trùng họ tên nhưng chỉ có một chứng chỉ 24 giờ. Thử cùng hai nút ngày sinh sau khi chuyển sang **Tra bằng số GCN hoặc chứng chỉ**. Trình duyệt chặn kết nối tới API trong bản tĩnh.
+
+Để thử cả phần nhận yêu cầu với dữ liệu giả, chạy `python -m server.service demo` rồi mở [trang thử trên máy](http://127.0.0.1:8000/). Máy chủ thật không tự duyệt thông tin mẫu. Dùng Ctrl+C để dừng.
+
+## Bảo vệ nguồn trước khi dùng dữ liệu thật
+
+1. Trên Google Drive, chọn **Chia sẻ → Quyền truy cập chung → Bị hạn chế**. Rà soát người có quyền, nhóm, thư mục cha và bản sao đã chia sẻ. Nếu tệp từng cho phép chỉnh sửa công khai, đối chiếu lịch sử phiên bản và sổ cấp phát tin cậy trước khi nhập.
+2. Lưu bản Excel đã đối chiếu ngoài mọi kho Git và thư mục phục vụ web. Giới hạn quyền đọc thư mục riêng cho người phụ trách và tài khoản dịch vụ cần thiết. Không đưa Excel, tệp trung gian, cơ sở dữ liệu hoặc dữ liệu cá nhân vào GitHub, Actions, tệp ghi lỗi hay dịch vụ phân tích.
+3. Chỉ dùng bản đã duyệt để phát hành. Kiểm tra thủ công tiêu đề khóa học, đặc biệt các dòng dán lệch cột, điều chỉnh, thiếu dữ liệu và trường văn bản tự do. Bộ lọc không thể nhận diện mọi tên riêng trong văn bản.
+
+## Đọc bảng và kiểm tra trùng
+
+Ví dụ bên dưới dùng thư mục riêng có sẵn và được phân quyền trên máy quản trị. Thay đường dẫn bằng vị trí thực tế.
+
+```powershell
+$book = 'D:\CME-private\nguon.xlsx'
+$data = 'D:\CME-private\ho-so-v1.jsonl'
+$db = 'D:\CME-private\yeu-cau.db'
+python -m server.workbook $book
+python -m server.workbook $book --output $data
+```
+
+Lệnh đầu chỉ in thống kê. Lệnh sau tạo tệp riêng để cán bộ tra cứu, không ghi đè bản cũ. Công cụ dừng khi thiếu sheet, sai tiêu đề cần thiết hoặc phát hiện trùng khóa họ tên, nhóm, số. Đây là bản chụp theo lần nhập. Khi thay đổi Excel, kiểm tra lại, thu hồi phiên cũ và xuất tệp với tên phiên bản mới. Duyệt trên đúng bản đã đối chiếu vì vị trí dòng có thể thay đổi.
+
+| Mã | Nhóm hồ sơ | Họ tên | Chuyên môn | Đơn vị | Ngày sinh | Số |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3 | Hội nghị, hội thảo | I | N | O | J | D |
+| 4 | Giấy chứng nhận | I | N | O | J | D |
+| 5 | Chứng chỉ | I | N | O | J | D |
+| 6 | Điều chỉnh và bổ sung | G | L | M | H | B |
+| 7 | Giảng viên | I | N | O | J | D |
+| 8 | Tình nguyện viên | I | K | L | J | D |
+
+Mã `3-123` chỉ dòng 123 của nhóm 3. Danh mục, theo dõi cấp phát và báo cáo số lượng không tham gia ghép hồ sơ cá nhân. Xem cấu hình cột trong [server/workbook.py](server/workbook.py).
+
+- Chuẩn hóa Unicode NFC, hoa thường và khoảng trắng, giữ dấu tiếng Việt. Tên được so khớp đầy đủ. Chuyên môn và đơn vị chỉ được dùng khi tính thống kê, không cần nhập và không được xuất vào tệp tra cứu riêng.
+- Đọc ngày Excel, ngày/tháng/năm, một số định dạng ngày tiếng Anh và ISO. Nếu tháng/ngày/năm là cách đọc duy nhất hợp lệ và khớp cả ba cột ngày, tháng, năm riêng thì lấy ngày đã đối chiếu. Nếu cả hai cách đều hợp lệ mà thứ tự mâu thuẫn, chỉ ghi hai phương án cho cán bộ kiểm tra. Ngoài ra, bỏ ngày không hợp lệ, mâu thuẫn với thành phần có giá trị ở cột tách rời hoặc ngoài khoảng từ 1900 đến năm hiện tại trừ 14. Các dòng này vẫn tra được bằng số giấy.
+- `names_with_different_dobs` đếm tên có nhiều ngày sinh. `name_years_with_different_dobs` đếm tổ hợp họ tên và năm sinh có nhiều ngày sinh. `review_only_dob_rows` đếm dòng cần đối chiếu thứ tự ngày tháng. `unusable_dob_rows` đếm các dòng còn lại không thể dùng ngày sinh.
+- `complete_triple_rows` đếm dòng đủ họ tên, chuyên môn, đơn vị. `repeated_triples` đếm tổ hợp xuất hiện nhiều lần. `triples_with_different_dobs` và `triples_with_different_years` chỉ so sánh các ngày sinh qua bộ lọc. Không suy ra số người từ số dòng.
+- Cột **Ngày kết thúc** được ưu tiên, sau đó đến **đến ngày** khi tiêu đề, giá trị và khoảng năm hợp lệ. Nếu không có, thẻ dùng ngày cấp có ghi chú. Trường hợp thiếu cả hai được xếp cuối. Tháng lọc dựa trên ngày hiển thị trên thẻ.
+- Chỉ trạng thái **Hoàn tất** của quy trình cấp được tính là hoàn tất. Các bước có trạng thái khác nằm trong **Đang xử lý**, kể cả khi đã xong bước kiểm tra thông tin. Các ô trống hoặc trạng thái chưa nhận diện nằm trong **Chưa cập nhật**. Không suy ra việc tham dự hay vai trò từ dữ liệu cấp giấy.
+- Số tiết hiển thị riêng ở cạnh phải, để dấu gạch ngang nếu thiếu. Không tự đổi tiết sang giờ. Các giá trị không rõ được ghi là *Chưa cập nhật*. Tổng giờ chỉ hiện khi toàn bộ dòng được duyệt có giờ hợp lệ và không có dòng điều chỉnh.
+
+## Đối chiếu ngày sinh mà không sửa tệp gốc
+
+Dùng bản xuất JSONL mới từ công cụ hiện tại để có đủ các trường ngày kết thúc, số tiết và mã lỗi. Tạo mẫu CSV ngoài Git từ chính bản đó.
+
+```powershell
+$review = 'D:\CME-private\doi-chieu.csv'
+$updated = 'D:\CME-private\ho-so-v2.jsonl'
+python -m server.reconcile --input $data --template $review
+```
+
+Mẫu mới chỉ có mã dòng, mã kiểm tra nội dung, nhóm lỗi và một ô trống cho ngày sinh đã xác minh. Các nhóm gồm `ambiguous_swap` khi ngày, tháng có hai cách đọc, `missing` khi trống, `year_only` khi chỉ có năm, `invalid` khi sai ngày hoặc định dạng, `out_of_range` khi năm ngoài khoảng và `conflicting` khi các cột không thống nhất. Bản cũ có thể ghi `unresolved`.
+
+1. Nhập CSV UTF-8 vào Excel dưới dạng **văn bản** cho cả bốn cột, tránh Excel tự đổi mã dòng thành ngày. Giữ nguyên các hàng, tiêu đề, dấu phẩy phân cột và ba cột đầu.
+2. Tra mã dòng trên bản Excel đã kiểm tra. Chỉ điền `verified_dob` theo dạng `YYYY-MM-DD` nếu đã đối chiếu đăng ký của học viên với nguồn tin cậy. Không suy đoán từ người cùng tên. Để trống các trường hợp chưa chắc chắn. Khi có hai phương án do đảo ngày tháng, chỉ chọn một trong hai sau khi xác minh. Nếu cả hai sai, cần sửa bản nguồn đã kiểm tra và nhập lại.
+3. Lưu CSV UTF-8 trong thư mục riêng. Lệnh sau tạo bản JSONL mới, giữ nguyên bản trước. Công cụ dừng khi mã dòng bị lặp, thiếu hoặc không còn khớp dữ liệu. Từ đây dùng bản mới cho cả `find` và `approve`. Nếu có yêu cầu đang chờ, chạy lại `find` với đúng bản mới trước khi duyệt.
+
+```powershell
+python -m server.reconcile --input $data --apply $review --output $updated --verified
+if ($LASTEXITCODE -eq 0) { $data = $updated }
+```
+
+## Xuất bản trên GitHub Pages
+
+Dùng kho riêng cho mã nguồn dự án. Trên nhánh `main` chỉ đưa mã nguồn, kiểm thử giả, tài liệu và cấu hình workflow. Trong **Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Chạy [workflow GitHub Pages](.github/workflows/pages.yml) từ **Actions** hoặc đẩy thay đổi lên `main`. Xem [hướng dẫn GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+
+- Khi chưa có biến kho `CME_ORIGIN`, workflow kiểm thử và chỉ đóng gói bốn tệp giao diện mẫu. Địa chỉ mặc định của dự án có dạng `https://<tai-khoan>.github.io/<ten-kho>/`.
+- Để dùng thật, triển khai máy chủ HTTPS ở bước sau trước. Đặt **Settings → Secrets and variables → Actions → Variables → New repository variable** với tên `CME_ORIGIN` và giá trị như `https://cme.example.org`. Chạy lại workflow. Giá trị này là địa chỉ công khai của dịch vụ, không kèm đường dẫn.
+- [GitHub Pages phục vụ trang tĩnh](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages). Ở chế độ thật, gói xuất bản chỉ chứa một trang nhúng dịch vụ do đơn vị kiểm soát. Biểu mẫu, kết quả và API cùng nằm trên miền HTTPS riêng. Không bật CORS. Dùng tài khoản hoặc tên miền Pages do đơn vị kiểm soát, vì mọi dự án trên cùng một miền github.io có chung nguồn gốc trình duyệt. Hạn chế người được sửa kho và cấu hình triển khai.
+
+## Máy chủ riêng
+
+Chạy dịch vụ dưới tài khoản hạn chế quyền. Chỉ mở cổng 443 của máy chủ HTTPS cho người dùng. Dịch vụ Python chỉ lắng nghe tại 127.0.0.1, mặc định cổng 8000. Ví dụ cho PowerShell với máy chủ cùng máy với proxy.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m server.service serve --db $db --origin https://cme.example.org --pages https://taikhoan.github.io
+```
+
+`--pages` là nguồn gốc trang cha, không ghi tên kho hoặc dấu gạch chéo cuối. Bỏ tham số này khi cần cấm nhúng. Dùng một máy chủ trung gian có chứng chỉ TLS hợp lệ. Ví dụ phần chuyển tiếp của Nginx cho cổng 443 trực tiếp nhận kết nối người dùng.
+
+```nginx
+location / {
+    access_log off;
+    client_max_body_size 2k;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_pass http://127.0.0.1:8000;
+}
+```
+
+Không chuyển tiếp giá trị IP do người dùng gửi. Kiểm tra cấu hình khi có nhiều tầng proxy theo [tài liệu Waitress](https://docs.pylonsproject.org/projects/waitress/en/stable/reverse-proxy.html). Tắt bộ nhớ đệm, ghi nội dung yêu cầu, ghi phản hồi và công cụ theo dõi phiên trên đường truyền. Cấu hình hạn mức tổng thể và chống lạm dụng tại proxy tùy lưu lượng thực tế. Mỗi IP có tối đa 8 lần tạo yêu cầu và 30 lần kiểm tra mỗi phút tại ứng dụng. Cân nhắc IP dùng chung của bệnh viện.
+
+## Duyệt một lượt xem
+
+Người tra cứu nhập **họ tên và ngày sinh đầy đủ** hoặc **họ tên, nhóm hồ sơ, số GCN/CC**. Trang cấp mã yêu cầu kể cả khi thông tin không khớp. Người dùng giữ nguyên trang để xác minh. Khi chưa duyệt, API không cho biết một người có trong danh sách hay bao nhiêu dòng phù hợp.
+
+1. Đối chiếu danh tính trực tiếp với giấy tờ và hồ sơ đăng ký tin cậy. Kiểm tra mã trên trang thật đang mở trên chính thiết bị của người đề nghị. Không duyệt mã được chuyển tiếp, ảnh chụp hoặc chỉ dựa vào việc biết thông tin trong Excel.
+2. Tại máy quản trị, nhập mã đang thấy. Lệnh `find` liệt kê các dòng khớp và tách riêng dòng nghi bị đảo ngày tháng. Chỉ duyệt các dòng khớp đã đối chiếu danh tính. Với ngày tháng còn mâu thuẫn, hãy kiểm tra lại hồ sơ gốc rồi nhập lại bản đã sửa hoặc tra từng giấy theo số. Có thể đối chiếu thêm các dòng cùng tên và ngày sinh với `--related`. Ví dụ sau dùng mã dòng minh họa.
+
+```powershell
+$ticket = Read-Host 'Mã yêu cầu'
+python -m server.service find --db $db --input $data --ticket $ticket
+python -m server.workbook $book --related 3-123
+```
+
+3. Xem từng dòng trong đúng bản Excel. Kiểm tra đơn vị, khóa, danh sách đăng ký, thông tin điều chỉnh và số giấy. Nếu **tất cả** các dòng khớp đúng người và được phép xem, dùng mã đối chiếu toàn bộ do `find` vừa in để duyệt một lần. Mã này chỉ cấp cho truy vấn họ tên và ngày sinh có kết quả. Nó gắn với yêu cầu và nội dung các dòng đã kiểm tra. Thay đổi tập dòng khớp sẽ khiến lệnh thất bại, cần kiểm tra lại. Dòng nghi đảo ngày tháng và thiếu ngày sinh chưa xác minh không được đưa vào.
+
+```powershell
+$check = Read-Host 'Mã đối chiếu toàn bộ'
+python -m server.service approve --db $db --input $data --ticket $ticket --all-exact $check --verified
+```
+
+Nếu có hai người cùng tên và ngày sinh, giấy đã bị thay thế hoặc không thể xác nhận toàn bộ, **không duyệt toàn bộ**. Chỉ chọn các dòng có căn cứ xác nhận thuộc về đúng người. Nếu chưa đối chiếu được thì thu hồi. Với cách duyệt theo từng dòng, mã đầu tiên phải khớp yêu cầu, các dòng bổ sung phải cùng tên và ngày sinh hợp lệ. Dòng thiếu ngày sinh chỉ được duyệt riêng theo số giấy trước khi đối chiếu. Mỗi lượt chỉ sử dụng một trong hai cách duyệt.
+
+```powershell
+python -m server.service approve --db $db --input $data --ticket $ticket --refs 3-123 4-456 --verified
+```
+
+4. Người tra cứu chọn **Xem kết quả đã duyệt**. Yêu cầu tối đa 30 phút, trong đó kết quả được mở một lần trong tối đa 5 phút sau khi duyệt. Trình duyệt tự đóng kết quả sau 5 phút. Khi cần thu hồi trước lúc mở, dùng một trong hai lệnh sau.
+
+```powershell
+python -m server.service revoke --db $db --ticket $ticket
+python -m server.service revoke --db $db --all
+```
+
+Cơ sở dữ liệu SQLite chứa giá trị băm đối chiếu, mã yêu cầu, hạn sử dụng và nội dung được duyệt đang chờ xem. Dữ liệu hết hạn được dọn ở lần truy cập cơ sở dữ liệu tiếp theo. Bảo vệ cả bản sao lưu và thiết bị quản trị. Không gửi địa chỉ, điện thoại, ghi chú nội bộ, danh sách lớp hoặc ngày sinh trong kết quả. Người đã mở vẫn có thể chụp màn hình. Việc xác minh của cán bộ là bắt buộc trong thiết kế này. Xem thêm [hướng dẫn phân quyền của OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+
+Giao diện tham khảo [trang Sinh hoạt Khoa học 2026](https://vuhoangus.github.io/shkh-2026/). Tệp [logo Bệnh viện Thống Nhất](https://vuhoangus.github.io/shkh-2026/assets/logo-bvtn.png) được lưu tại chỗ nên trình duyệt không cần liên hệ trang mẫu khi tra cứu.

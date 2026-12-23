@@ -1,0 +1,27 @@
+# Chỉ đưa mã nguồn và dữ liệu giả vào Git.
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.tsv
+*.jsonl
+*.ndjson
+*.sqlite*
+*.db*
+*.pem
+*.key
+*.log
+*.zip
+.env*
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+private/
+.local/
+artifacts/
+*.cme
+*.cme-request
+*.cme-result
+*.png
+!frontend/logo-bvtn.png

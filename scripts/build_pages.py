@@ -1,0 +1,96 @@
+"""Build only the public files for GitHub Pages, without accessing the database."""
+
+import base64
+import hashlib
+import os
+from pathlib import Path
+import re
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / ".local" / "pages"
+DEMO_FILES = ("index.html", "app.js", "logo-bvtn.png", "style.css")
+PREVIOUS_ASSETS = ("mark.svg", "certificate.svg")
+
+
+def demo_files():
+    files = {}
+    for name in DEMO_FILES:
+        path = ROOT / "frontend" / name
+        if path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1:
+            raise SystemExit(f"Tệp giao diện bị thiếu hoặc là liên kết: {name}")
+        files[name] = path.read_bytes()
+
+    marker = b'<meta name="demo" content="false">'
+    if files["index.html"].count(marker) != 1:
+        raise SystemExit("Không xác định được chế độ dùng thử trong index.html.")
+    # The local demo cannot submit forms or contact the lookup API.
+    files["index.html"] = files["index.html"].replace(
+        marker,
+        b'<meta name="demo" content="static">\n  '
+        b'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
+        b'script-src \'self\'; style-src \'self\'; img-src \'self\'; '
+        b'base-uri \'none\'; form-action \'none\'">',
+    )
+    return files
+
+
+def embed_page(value):
+    # Only a DNS host and an optional non-default HTTPS port. Keep the service
+    # on a different origin from the GitHub Pages document.
+    match = re.fullmatch(r"https://([a-z0-9.-]{1,253})(?::([1-9][0-9]{0,4}))?/?", value)
+    if not match:
+        raise SystemExit("CME_ORIGIN phải có dạng https://cme.example.org")
+    host, port = match.groups()
+    labels = host.split(".")
+    if (len(labels) < 2 or not re.fullmatch(r"[a-z]{2,63}", labels[-1])
+            or host.endswith((".github.io", ".local", ".localhost"))
+            or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                       for label in labels[:-1])):
+        raise SystemExit("CME_ORIGIN cần tên miền HTTPS riêng của máy chủ tra cứu.")
+    if port and (port == "443" or int(port) > 65535):
+        raise SystemExit("Hãy bỏ cổng mặc định 443 hoặc dùng cổng HTTPS hợp lệ.")
+    origin = value.removesuffix("/")
+    style = "html,body,iframe{display:block;width:100%;height:100%;margin:0;border:0}"
+    digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+    return f"""<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-{digest}'; frame-src {origin}">
+  <title>Tra cứu hồ sơ CME · Phòng Đào tạo</title>
+  <style>{style}</style>
+</head>
+<body>
+  <iframe src="{origin}/" title="Tra cứu hồ sơ CME" referrerpolicy="no-referrer"
+          sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+</body>
+</html>
+""".encode("utf-8")
+
+
+def main():
+    origin = os.environ.get("CME_ORIGIN", "")
+    files = {"index.html": embed_page(origin)} if origin else demo_files()
+    if OUTPUT.resolve() != OUTPUT:
+        raise SystemExit("Thư mục xuất bản không được là liên kết.")
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    # Fail closed on unknown files. Remove only obsolete generated demo assets.
+    previous = list(OUTPUT.iterdir())
+    for path in previous:
+        if (path.name not in DEMO_FILES + PREVIOUS_ASSETS or path.is_symlink() or not path.is_file()
+                or path.stat().st_nlink != 1):
+            raise SystemExit("Có tệp lạ hoặc liên kết trong .local/pages. Đã dừng xuất bản.")
+    for path in previous:
+        if path.name not in files:
+            path.unlink()
+    for name, data in files.items():
+        (OUTPUT / name).write_bytes(data)
+    print("GitHub Pages", "CME" if origin else "demo", sorted(files))
+
+
+if __name__ == "__main__":
+    main()

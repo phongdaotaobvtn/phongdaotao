@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="demo" content="false">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#104579">
+  <title>Tra cứu hồ sơ CME · Bệnh viện Thống Nhất</title>
+  <link rel="icon" href="logo-bvtn.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M9 9a3 3 0 1 1 4.3 2.7Q12 12.3 12 14m0 3h.01"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 21v-2a6 6 0 0 1 6-5h3a6 6 0 0 1 6 5v2"/></symbol>
+  <symbol id="i-cert" viewBox="0 0 24 24"><path d="M9 18H3V4h18v8M7 8h8m-8 4h3m3 4-1 6 4-2 4 2-1-6"/><circle cx="16" cy="14" r="3.4"/></symbol>
+  <symbol id="i-date" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 14h1m3 0h1m3 0h1m-9 3h1m3 0h1"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M3 6h18M3 12h12M3 18h6" stroke-width="2.2"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></symbol>
+</svg>
+<main>
+  <header>
+    <img src="logo-bvtn.png" alt="Logo Bệnh viện Thống Nhất" width="94" height="94">
+    <div>
+      <p class="hospital">Bệnh viện Thống Nhất</p>
+      <h1>Tra cứu hồ sơ CME</h1>
+      <p class="sub">Khóa học, giờ quy đổi và tình trạng cấp chứng nhận</p>
+    </div>
+    <svg class="watermark" viewBox="0 0 120 120" aria-hidden="true"><path d="M40 0h40v40h40v40H80v40H40V80H0V40h40z"/></svg>
+  </header>
+
+  <div id="home">
+    <form id="search" class="card" method="post" autocomplete="off">
+      <div class="row">
+        <h2 id="formTitle" tabindex="-1">Thông tin tra cứu</h2>
+        <button type="button" class="link help" data-dialog="guide"><svg><use href="#i-help"/></svg>Hướng dẫn</button>
+      </div>
+      <div class="entry-fields">
+        <div class="name">
+          <label for="name">Họ và tên</label>
+          <div class="field"><svg><use href="#i-person"/></svg><input id="name" type="text" placeholder="Nhập họ tên có dấu" maxlength="120" required spellcheck="false" autocapitalize="words"></div>
+        </div>
+        <fieldset id="identity">
+          <label for="dob">Ngày sinh</label>
+          <div class="field"><svg><use href="#i-date"/></svg><input id="dob" type="text" placeholder="Ngày / tháng / năm" aria-label="Ngày sinh, nhập ngày tháng năm" maxlength="10" inputmode="numeric" required></div>
+        </fieldset>
+        <fieldset id="document" disabled hidden>
+          <div>
+            <label for="group">Nhóm hồ sơ</label>
+            <div class="field pick"><svg><use href="#i-cert"/></svg><select id="group" required>
+              <option value="">Chọn nhóm hồ sơ</option>
+              <option value="conference">Hội nghị, hội thảo</option>
+              <option value="certificate">Giấy chứng nhận</option>
+              <option value="diploma">Chứng chỉ</option>
+              <option value="adjustment">Điều chỉnh và bổ sung</option>
+              <option value="teacher">Giấy chứng nhận giảng viên</option>
+              <option value="volunteer">Tình nguyện viên</option>
+            </select><svg><use href="#i-down"/></svg></div>
+          </div>
+          <div>
+            <label for="number">Số GCN/CC</label>
+            <div class="field"><svg><use href="#i-cert"/></svg><input id="number" inputmode="numeric" maxlength="20" pattern="[0-9]+" placeholder="Ví dụ 0123" required></div>
+          </div>
+        </fieldset>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
+      <button type="submit" class="primary" id="submit" disabled><svg><use href="#i-search"/></svg>Tra cứu</button>
+      <button type="button" class="link alternative" id="serial">Tra bằng số GCN hoặc chứng chỉ</button>
+      <button type="button" class="link alternative" id="personal" hidden>Tra bằng ngày sinh</button>
+      <noscript>Vui lòng bật JavaScript để tra cứu.</noscript>
+    </form>
+
+    <section id="demo" hidden>
+      <div>
+        <h2>Thử với hai người trùng tên</h2>
+        <p>Nguyễn Minh An · Chọn ngày sinh để điền mẫu.</p>
+      </div>
+      <div class="samples">
+        <button id="sample" type="button">03/04/1990</button>
+        <button id="sample2" type="button">18/09/1992</button>
+      </div>
+    </section>
+
+    <section class="card" id="waiting" hidden>
+      <h2 tabindex="-1" id="waitingTitle">Xác minh với Phòng Đào tạo</h2>
+      <p>Giữ trang này mở. Xuất trình mã trên thiết bị của bạn và giấy tờ xác minh trực tiếp với cán bộ phụ trách.</p>
+      <div class="ticket"><span>Mã yêu cầu</span><strong id="ticket"></strong></div>
+      <p>Yêu cầu có hiệu lực 30 phút. Khi được duyệt, bạn có tối đa 5 phút để mở kết quả một lần.</p>
+      <p id="pendingNotice" role="status" hidden></p>
+      <button class="primary" id="check">Xem kết quả đã duyệt</button>
+      <button class="link alternative" data-clear>Quay lại tra cứu</button>
+    </section>
+    <p class="note"><svg><use href="#i-lock"/></svg><span id="notice">Kết quả chỉ hiển thị sau khi Phòng Đào tạo xác minh danh tính.</span></p>
+  </div>
+
+  <section id="results" class="card" hidden>
+    <div class="row">
+      <h2 id="resultTitle" tabindex="-1">Hồ sơ CME của bạn</h2>
+      <button class="link" data-clear><svg><use href="#i-back"/></svg>Tra cứu lại</button>
+    </div>
+    <div class="summary"><strong id="summary"></strong><span id="sampleResult" hidden></span></div>
+    <div id="filter">
+      <div class="field">
+        <svg><use href="#i-search"/></svg>
+        <input type="search" aria-label="Lọc hồ sơ theo tên khóa học hoặc số giấy" id="query" placeholder="Tìm theo tên khóa học hoặc số giấy…" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="states" role="group" aria-label="Tình trạng cấp">
+        <button data-state="all" aria-pressed="true">Tất cả <span></span></button>
+        <button data-state="done" aria-pressed="false">Hoàn tất <span></span></button>
+        <button data-state="pending" aria-pressed="false">Đang xử lý <span></span></button>
+        <button data-state="unknown" aria-pressed="false" hidden>Chưa cập nhật <span></span></button>
+      </div>
+      <div class="tools">
+        <button id="sort" aria-label="Đổi thứ tự thời gian"><svg><use href="#i-sort"/></svg><span>Mới → cũ</span></button>
+        <div class="field pick">
+          <select id="month" aria-label="Lọc theo tháng trên thẻ ngày"><option value="">Mọi tháng</option></select>
+          <svg><use href="#i-down"/></svg>
+        </div>
+        <div class="field pick">
+          <select id="type" aria-label="Lọc theo nhóm hồ sơ"><option value="">Mọi nhóm hồ sơ</option></select>
+          <svg><use href="#i-down"/></svg>
+        </div>
+      </div>
+      <div class="row count-line">
+        <span id="visibleCount" role="status"></span>
+        <button class="link" id="reset" hidden>Xóa bộ lọc</button>
+      </div>
+    </div>
+    <div id="records"></div>
+    <p id="noMatch" hidden>Không có hồ sơ phù hợp. Hãy thử từ khóa khác hoặc xóa bộ lọc.</p>
+    <p class="explain">Thẻ ngày hiển thị ngày kết thúc khóa học. Nếu thiếu, thẻ dùng ngày cấp và ghi rõ “Ngày cấp”.</p>
+    <p class="note"><svg><use href="#i-lock"/></svg>Kết quả tự đóng sau 5 phút.</p>
+  </section>
+
+  <footer>
+    <span>Phòng Đào tạo · Bệnh viện Thống Nhất</span>
+    <button class="link" data-dialog="privacy">Quyền riêng tư</button>
+  </footer>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <button class="close link" aria-label="Đóng"><svg><use href="#i-close"/></svg></button>
+  <h2 id="guideTitle">Hướng dẫn tra cứu</h2>
+  <p>Nhập đầy đủ họ tên có dấu và ngày sinh. Bạn có thể gõ liền 8 chữ số, ví dụ <b>03041990</b> cho ngày <b>03/04/1990</b>.</p>
+  <p>Nếu ngày sinh trên hồ sơ còn thiếu hoặc chưa đúng, chọn <b>Tra bằng số GCN hoặc chứng chỉ</b>. Chọn đúng nhóm hồ sơ và nhập phần số trước dấu gạch trên giấy chứng nhận (GCN) hoặc chứng chỉ.</p>
+  <p>Một lần tra cứu sẽ tổng hợp các hồ sơ đã xác minh của bạn ở mọi nhóm. Dùng ô tìm kiếm, chọn tháng hay nhóm để lọc. Nút <b>Mới → cũ</b> đảo thứ tự ngày.</p>
+  <p id="realGuide">Giữ trang mở để xuất trình mã yêu cầu khi xác minh trực tiếp tại Phòng Đào tạo. Sau khi được duyệt, chọn <b>Xem kết quả đã duyệt</b>.</p>
+  <p id="demoGuide" hidden>Đây là bản thử. Chọn một trong hai ngày sinh mẫu rồi bấm <b>Tra cứu</b>. Chọn <b>Tra cứu lại</b> để thử người trùng tên còn lại.</p>
+</dialog>
+<dialog id="privacy" aria-labelledby="privacyTitle">
+  <button class="close link" aria-label="Đóng"><svg><use href="#i-close"/></svg></button>
+  <h2 id="privacyTitle">Quyền riêng tư</h2>
+  <p id="policy">Chỉ các khóa học đã được Phòng Đào tạo xác minh thuộc về bạn mới xuất hiện. Trang không gợi ý tên hoặc liệt kê hồ sơ của người trùng tên.</p>
+  <p>Không chia sẻ mã yêu cầu hay ảnh chụp kết quả. Chọn <b>Tra cứu lại</b> để xóa kết quả khỏi màn hình trước khi rời thiết bị. Nếu thấy thông tin chưa đúng, hãy liên hệ Phòng Đào tạo.</p>
+</dialog>
+</body>
+</html>
