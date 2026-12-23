@@ -10,7 +10,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / ".local" / "pages"
 DEMO_FILES = ("index.html", "app.js", "logo-bvtn.png", "style.css")
-PREVIOUS_ASSETS = ("mark.svg", "certificate.svg")
+PREVIOUS_ASSETS = ("mark.svg", "certificate.svg", "CME.gs.txt")
 
 
 def demo_files():
@@ -72,9 +72,32 @@ def embed_page(value):
 """.encode("utf-8")
 
 
+def launch_page(url):
+    if not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]{20,200}/exec", url):
+        raise SystemExit("CME_WEBAPP_URL phải là địa chỉ triển khai Google Apps Script kết thúc bằng /exec.")
+    files = demo_files()
+    page = files.pop("index.html").decode()
+    del files["app.js"]
+    page = page.replace('<script defer src="app.js"></script>', '').replace('<meta name="demo" content="static">', '')
+    page = page.split('  <div id="home">')[0] + f"""
+  <section class="card">
+    <h2>Tra cứu cá nhân</h2>
+    <p>Chuẩn bị họ tên, ngày sinh và mã dùng một lần do Phòng Đào tạo cấp.</p>
+    <a class="primary launch" rel="noreferrer" href="{url}">Mở trang tra cứu</a>
+    <p class="note">Bạn sẽ nhập thông tin trên ứng dụng của Phòng Đào tạo tại Google.</p>
+  </section>
+  <footer>Phòng Đào tạo · Bệnh viện Thống Nhất</footer>
+</main></body></html>"""
+    files["index.html"] = page.encode()
+    return files
+
+
 def main():
     origin = os.environ.get("CME_ORIGIN", "")
-    files = {"index.html": embed_page(origin)} if origin else demo_files()
+    webapp = os.environ.get("CME_WEBAPP_URL", "")
+    if webapp and origin:
+        raise SystemExit("Chỉ chọn một dịch vụ tra cứu.")
+    files = launch_page(webapp) if webapp else ({"index.html": embed_page(origin)} if origin else demo_files())
     if OUTPUT.resolve() != OUTPUT:
         raise SystemExit("Thư mục xuất bản không được là liên kết.")
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -89,7 +112,7 @@ def main():
             path.unlink()
     for name, data in files.items():
         (OUTPUT / name).write_bytes(data)
-    print("GitHub Pages", "CME" if origin else "demo", sorted(files))
+    print("GitHub Pages", "CME" if origin or webapp else "demo", sorted(files))
 
 
 if __name__ == "__main__":

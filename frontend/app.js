@@ -2,6 +2,7 @@
 
 const byId = id => document.getElementById(id);
 const mode = document.querySelector('meta[name="demo"]').content;
+const drive = mode === 'apps';
 const demo = mode === 'static' || mode === 'true';
 const form = byId('search');
 const samples = [
@@ -108,6 +109,8 @@ const fold = text => text.normalize('NFD').toLowerCase().replace(/\p{M}/gu,'')
   .replaceAll('đ','d').replace(/\s+/g,' ').trim();
 
 function clearRecords() {
+  if (byId('recordDetail').open) byId('recordDetail').close();
+  byId('detailBody').replaceChildren();
   entries = [];
   byId('records').replaceChildren();
   byId('visibleCount').textContent = '';
@@ -135,6 +138,59 @@ function dateBlock(record, date) {
   return block;
 }
 
+function periodWords(value) {
+  if (!/^[1-9][0-9]{0,3} tiết$/.test(value)) return '';
+  const n = parseInt(value,10);
+  const digits = 'không một hai ba bốn năm sáu bảy tám chín'.split(' ');
+  const parts = [];
+  const thousands = Math.floor(n / 1000), hundreds = Math.floor(n / 100) % 10;
+  const tens = Math.floor(n / 10) % 10, units = n % 10;
+  if (thousands) parts.push(digits[thousands], 'nghìn');
+  if (hundreds || (thousands && n % 100)) parts.push(digits[hundreds], 'trăm');
+  if (tens > 1) parts.push(digits[tens], 'mươi');
+  else if (tens) parts.push('mười');
+  else if (units && n >= 100) parts.push('linh');
+  if (units === 1 && tens > 1) parts.push('mốt');
+  else if (units === 5 && tens) parts.push('lăm');
+  else if (units) parts.push(digits[units]);
+  return parts.join(' ') + ' tiết học';
+}
+
+function showDetails(record) {
+  if (!expires || Date.now() >= expires) return retire();
+  const detail = record.detail || {};
+  const body = byId('detailBody');
+  const list = element('dl','');
+  function field(label, value, note) {
+    const line = element('div','');
+    const content = element('dd',value || 'Chưa cập nhật');
+    if (note) content.append(element('small',note));
+    line.append(element('dt',label),content);
+    list.append(line);
+  }
+  const end = detail.toDate || record.endDate;
+  const range = detail.startDate && detail.startDate === end ? end :
+    [detail.startDate && 'từ ' + detail.startDate, end && 'đến ' + end].filter(Boolean).join(' ');
+  field('Họ và tên',detail.name);
+  field('Ngày sinh',detail.dob);
+  field('Đơn vị công tác',detail.organization);
+  field('Loại hồ sơ',record.type + ' · Số ' + record.number);
+  if (detail.format) field('Hình thức',detail.format);
+  if (detail.topic && detail.topic !== record.title) field('Chủ đề',detail.topic);
+  field('Phụ trách chương trình',detail.instructor);
+  field('Thời gian',[detail.duration,range].filter(Boolean).join(', '));
+  field('Tổng số tiết học',record.periods,periodWords(record.periods));
+  if (record.hours) field('Giờ quy đổi',record.hours);
+  field('Tình trạng cấp',record.status,record.date && 'Ngày cấp ' + record.date);
+  body.replaceChildren(element('h3',record.title),list);
+  byId('recordDetail').showModal();
+  byId('recordDetail').scrollTop = 0;
+}
+
+byId('recordDetail').addEventListener('close',() => {
+  if (!byId('recordDetail').open) byId('detailBody').replaceChildren();
+});
+
 function recordCard(record) {
   const date = record.endDate || record.date;
   const key = date.split('/').reverse().join('');
@@ -152,7 +208,17 @@ function recordCard(record) {
   info.append(element('span','Số ' + record.number));
   if (record.date && record.endDate) info.append(element('span','Cấp ngày ' + record.date));
   if (record.hours) info.append(element('span',record.hours + ' quy đổi'));
-  content.append(element('h3',record.title),tags,info);
+  const title = element('h3','');
+  const open = element('button',record.title);
+  open.type = 'button';
+  open.setAttribute('aria-haspopup','dialog');
+  open.setAttribute('aria-label','Xem chi tiết ' + record.title + ', số ' + record.number);
+  open.addEventListener('click',() => showDetails(record));
+  title.append(open);
+  const hint = element('span','Chi tiết ›');
+  hint.className = 'open-detail';
+  info.append(hint);
+  content.append(title,tags,info);
 
   const total = element('div','');
   total.className = 'periods';
@@ -297,13 +363,33 @@ form.addEventListener('submit',async event => {
       return;
     }
     if (mode === 'static') {
-      display(match === 0 ? examples : otherExample);
+      const person = samples[match];
+      const rows = match === 0 ? examples : otherExample;
+      display(rows.map(record => ({...record, detail: {
+        name:person.name, dob:person.dob.split('-').reverse().join('/'),
+        organization:match ? 'Bệnh viện Mẫu B' : 'Bệnh viện Mẫu A',
+        instructor:'Nhóm giảng viên mô phỏng',
+        startDate:({'0123':'11/08/2026','002-DEMO':'02/07/2026','003-DEMO':'14/05/2026','0168':'18/09/2026'})[record.number],
+        toDate:record.endDate
+      }})));
       return;
     }
   }
   const current = generation;
   byId('submit').disabled = true;
   try {
+    if (drive) {
+      const code = byId('code').value.trim().toUpperCase();
+      byId('code').value = '';
+      if (!/^[A-F0-9]{32}$/.test(code)) throw new Error('denied');
+      const response = await new Promise((resolve,reject) => {
+        google.script.run.withSuccessHandler(resolve).withFailureHandler(() => reject(new Error())).redeem({...data,code});
+      });
+      if (current !== generation) return;
+      if (!response?.records?.length) throw new Error('denied');
+      display(response.records);
+      return;
+    }
     const request = await send('request',data);
     if (current !== generation) return;
     grant = {ticket:request.ticket, secret:request.secret};
@@ -341,6 +427,12 @@ window.addEventListener('pageshow',event => { if (event.persisted) retire(); });
 document.addEventListener('visibilitychange',() => {
   if (expires && Date.now() >= expires) retire();
 });
+if (drive) {
+  byId('access').hidden = byId('access').disabled = false;
+  byId('notice').textContent = 'Mã do Phòng Đào tạo cấp sau khi xác minh, dùng một lần trong 30 phút.';
+  byId('realGuide').textContent = 'Nhận mã riêng từ Phòng Đào tạo sau khi xác minh danh tính. Dán mã, rồi chọn Tra cứu. Nếu mã đã dùng hoặc hết hạn, hãy liên hệ Phòng Đào tạo.';
+  byId('policy').textContent = 'Hệ thống kiểm tra thông tin và mã một lần trên máy chủ Google. Chỉ hồ sơ đã duyệt cho mã đó mới hiển thị.';
+}
 if (demo) {
   byId('demo').hidden = byId('demoGuide').hidden = false;
   byId('realGuide').hidden = true;

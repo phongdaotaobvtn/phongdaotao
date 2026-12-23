@@ -27,12 +27,16 @@ class Layout(NamedTuple):
     parts: tuple
     specialty: str
     organization: str
+    format: str
     topic: str
     course: str
+    duration: str
+    start_date: str
     to_date: str
     end_date: str
     periods: str
     hours: str
+    instructor: str
     issued: tuple
     status: str
 
@@ -41,18 +45,25 @@ class Layout(NamedTuple):
 # The catalogue, progress tracker and summary have no individual credentials.
 LAYOUTS = {
     3: Layout("1. Hội nghị- hội thảo-2026", "conference", "Hội nghị, hội thảo", 4,
-              "D", "I", "J", ("K", "L", "M"), "N", "O", "T", "U", "X", "Y", "Z", "AA", ("AE", "AF", "AG"), "AJ"),
+              "D", "I", "J", ("K", "L", "M"), "N", "O",
+              "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AC", ("AE", "AF", "AG"), "AJ"),
     4: Layout("2.GCN-2026", "certificate", "Giấy chứng nhận", 4,
-              "D", "I", "J", ("K", "L", "M"), "N", "O", "S", "T", "W", "X", "Y", "Z", ("AD", "AE", "AF"), "AI"),
+              "D", "I", "J", ("K", "L", "M"), "N", "O",
+              "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "AB", ("AD", "AE", "AF"), "AI"),
     5: Layout("3.CHỨNG CHỈ-2026", "diploma", "Chứng chỉ", 4,
-              "D", "I", "J", ("K", "L", "M"), "N", "O", "S", "T", "W", "X", "Y", "Z", ("AC", "AD", "AE"), "AH"),
+              "D", "I", "J", ("K", "L", "M"), "N", "O",
+              "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "AB", ("AC", "AD", "AE"), "AH"),
     6: Layout("5.Điều chỉnh và bổ sung", "adjustment", "Điều chỉnh và bổ sung", 4,
-              "B", "G", "H", ("I", "J", "K"), "L", "M", "Q", "R", "U", "V", "W", "X", ("AB", "AC", "AD"), "AG"),
+              "B", "G", "H", ("I", "J", "K"), "L", "M",
+              "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Z", ("AB", "AC", "AD"), "AG"),
     7: Layout("6. GCN CHO GV CÁC LỚP", "teacher", "Giấy chứng nhận giảng viên", 13,
-              "D", "I", "J", ("K", "L", "M"), "N", "O", "S", "T", "W", "X", "Y", "Z", ("AD", "AE", "AF"), "AI"),
+              "D", "I", "J", ("K", "L", "M"), "N", "O",
+              "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "AB", ("AD", "AE", "AF"), "AI"),
     8: Layout("4.TINH NGUYEN VIEN-2026", "volunteer", "Tình nguyện viên", 3,
-              "D", "I", "J", (), "K", "L", "Q", "R", "U", "V", "W", "X", ("AB", "AC", "AD"), "AG"),
+              "D", "I", "J", (), "K", "L",
+              "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Z", ("AB", "AC", "AD"), "AG"),
 }
+DETAIL_FIELDS = ("organization", "instructor", "startDate", "duration", "format", "topic", "toDate")
 MONTHS = "january february march april may june july august september october november december".split()
 STATUSES = {
     "1.đang kiểm tra thông tin": "Đang kiểm tra thông tin",
@@ -124,10 +135,15 @@ def worksheet_rows(book, path, shared):
 
 
 def verify_header(layout, cells):
+    instructor = "phụ trách khoá học"
+    if layout.group == "teacher":
+        instructor = "đơn vị chịu trách nhiệm/" + instructor
     expected = {
         layout.number: "số cc" if layout.group == "diploma" else "số gcn",
         layout.name: "họ và tên", layout.dob: ("ngày sinh", "ngày tháng năm sinh", "năm sinh"),
         layout.specialty: "chuyên môn", layout.organization: "đơn vị công tác",
+        layout.instructor: (instructor, instructor.replace("khoá", "khóa")),
+        layout.format: "hình thức", layout.duration: "thời gian đào tạo", layout.start_date: "từ ngày",
         layout.topic: "chủ đề", layout.course: "tên lớp/", layout.hours: "quy đổi",
         layout.to_date: "đến ngày", layout.end_date: "ngày kết thúc", layout.periods: "số tiết",
         layout.status: "tình trạng cấp",
@@ -210,13 +226,33 @@ def read_periods(layout, cells):
     return f"{count} tiết" if 1 <= count <= 9999 else ""
 
 
-def safe_title(value):
-    if (len(value) > 500 or not any(ch.isalpha() for ch in value)
+def safe_title(value, limit=500):
+    if (len(value) > limit or not any(ch.isalpha() for ch in value)
             or value.startswith(("=", "+", "-", "@"))
-            or re.search(r"[<>@]|://|www\.|(?:\d[\s().-]*){8}", value, re.I)
+            or re.search(r"[<>@]|://|www\.|(?:\d[\s()./-]*){8}|\.(?:vn|com|org|net|edu|io|ly|gov)\b", value, re.I)
+            or re.search(r"\b(?:ghi chú|nội bộ|liên hệ|điện thoại|sđt|e-?mail|địa chỉ|đ/c|số nhà|zalo|notes?)\b", value, re.I)
+            or re.search(r"^(?:số\s*)?\d+[a-z]?(?:/\d+[a-z]?)*[ ,]|(?:^|, )(?:đường|hẻm|ngõ|khu phố) ", value, re.I)
             or any(unicodedata.category(ch).startswith("C") for ch in value)):
         return ""
     return value
+
+
+def training_date(value, epoch):
+    parsed = read_date(value, epoch)
+    return parsed if parsed and 2000 <= parsed.year <= date.today().year + 1 else None
+
+
+def formatted(value):
+    return value.strftime("%d/%m/%Y") if value else ""
+
+
+def duration(value):
+    match = re.fullmatch(r"([0-9]{1,4}(?:[,.][0-9]{1,2})?)\s*"
+                         r"(phút|giờ|tiết|buổi|ngày|tuần|tháng|năm|minutes?|hours?|days?|weeks?|months?|years?)",
+                         value.casefold())
+    if not match or not re.search("[1-9]", match[1]):
+        return ""
+    return match[1].replace(".", ",") + " " + match[2]
 
 
 def convert(prefix, row, cells, epoch):
@@ -229,15 +265,18 @@ def convert(prefix, row, cells, epoch):
     if not name or not number or not (raw_dob or course or layout.group == "teacher"):
         return None
     issued = parts_date(cells, layout.issued)
-    end_date = ""
-    for column in (layout.end_date, layout.to_date):
-        end = read_date(cells.get(column, ""), epoch)
-        if end and 2000 <= end.year <= date.today().year + 1:
-            end_date = end.strftime("%d/%m/%Y")
-            break
-    topic = cells.get(layout.topic, "")
+    start = training_date(cells.get(layout.start_date, ""), epoch)
+    to = training_date(cells.get(layout.to_date, ""), epoch)
+    if start and to and start > to:
+        start = to = None
+    end = training_date(cells.get(layout.end_date, ""), epoch) or to
+    topic = safe_title(cells.get(layout.topic, ""))
+    course = safe_title(course)
     first, second = (topic, course) if layout.group == "conference" else (course, topic)
     value = cells.get(layout.hours, "")
+    # A shifted GCN row puts the written-out hours in the instructor column.
+    shifted = layout.group == "certificate" and re.search(r"\btiết\b", value, re.I)
+    instructor = "" if shifted else safe_title(cells.get(layout.instructor, ""), 200)
     if value.casefold() == "hai giờ":
         value = "2 giờ"
     hours = re.fullmatch(r"(\d{1,4}(?:[,.]\d{1,2})?)\s*giờ", value, re.I)
@@ -246,10 +285,17 @@ def convert(prefix, row, cells, epoch):
         "ref": f"{prefix}-{row}", "name": name, **birth_fields(raw_dob, cells, layout.parts, epoch),
         "specialty": cells.get(layout.specialty, ""), "organization": cells.get(layout.organization, ""),
         "group": layout.group, "number": str(number),
+        "detail": {
+            "organization": safe_title(cells.get(layout.organization, ""), 250),
+            "instructor": instructor, "startDate": formatted(start),
+            "duration": duration(cells.get(layout.duration, "")),
+            "format": safe_title(cells.get(layout.format, ""), 200),
+            "topic": topic, "toDate": formatted(to),
+        },
         "record": {
-            "type": layout.label, "title": safe_title(first) or safe_title(second) or layout.label,
-            "number": str(number).zfill(2), "date": issued.strftime("%d/%m/%Y") if issued else "",
-            "endDate": end_date, "periods": read_periods(layout, cells),
+            "type": layout.label, "title": first or second or layout.label,
+            "number": str(number).zfill(2), "date": formatted(issued),
+            "endDate": formatted(end), "periods": read_periods(layout, cells),
             "hours": hours[1].replace(".", ",") + " giờ" if hours else "",
             "status": STATUSES.get(status, ""),
         },
@@ -355,6 +401,11 @@ def export(rows, destination):
     with open(path, "x", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as stream:
         for row in rows:
             private = {k: row[k] for k in ("ref", "name", "dob", "group", "number", "record")}
+            # Older JSONL inputs passed through reconcile may predate the private details.
+            if "detail" in row:
+                private["detail"] = {key: row["detail"][key] for key in DETAIL_FIELDS}
+                if not all(isinstance(value, str) for value in private["detail"].values()):
+                    raise ValueError("Chi tiết hồ sơ không hợp lệ.")
             if row.get("dob_candidates"):
                 private["dob_candidates"] = row["dob_candidates"]
             elif row.get("dob_issue"):

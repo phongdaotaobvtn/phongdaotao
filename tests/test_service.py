@@ -18,6 +18,12 @@ ORIGIN = "https://portal.example.org"
 PAGES = "https://training.github.io"
 BY_NUMBER = {key: service.DEMO_INPUT[key] for key in service.BY_NUMBER}
 BY_BIRTH = {key: service.DEMO_INPUT[key] for key in service.BY_BIRTH}
+DETAIL_KEYS = {"organization", "instructor", "startDate", "duration", "format", "topic", "toDate"}
+
+
+def expected_record(item, dob="03/04/1990"):
+    details = dict(service.DEMO_DETAILS[item["number"]], name="Nguyễn Minh An", dob=dob)
+    return dict(item, detail=details)
 
 
 class TestService(unittest.TestCase):
@@ -26,10 +32,12 @@ class TestService(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.db = Path(temp.name) / "test.db"
         self.source = Path(temp.name) / "test.jsonl"
-        base = dict(service.DEMO_INPUT, ref="3-7", record=service.DEMO_RECORDS[0])
+        base = dict(service.DEMO_INPUT, ref="3-7", record=service.DEMO_RECORDS[0],
+                    detail=service.DEMO_DETAILS["0123"])
         self.rows = [
             base,
-            dict(base, ref="4-11", group="certificate", number="5", record=service.DEMO_RECORDS[1]),
+            dict(base, ref="4-11", group="certificate", number="5", record=service.DEMO_RECORDS[1],
+                 detail=service.DEMO_DETAILS["002-DEMO"]),
             dict(base, ref="3-8", dob="1990-04-04"),
             dict(base, ref="3-9", name="Nguyễn Minh Anh"),
             dict(base, ref="7-13", group="teacher", number="1", dob=""),
@@ -104,7 +112,8 @@ class TestService(unittest.TestCase):
             service.approve(self.db, self.source, ticket, ["3-7"])
         denied = self.call("/api/lookup", dict(valid, secret="invalid"))
         self.assertEqual(denied[0], 403)
-        self.assertEqual(self.call("/api/lookup", valid), (200, {"records": [service.DEMO_RECORDS[1]]}))
+        self.assertEqual(self.call("/api/lookup", valid),
+                         (200, {"records": [expected_record(service.DEMO_RECORDS[1])]}))
         self.assertEqual(self.call("/api/lookup", valid), denied)
 
     def test_ambiguous_dates_only_for_review(self):
@@ -135,7 +144,9 @@ class TestService(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.approve(self.db, self.source, number_request["ticket"], ["3-70", "3-7"])
         service.approve(self.db, self.source, number_request["ticket"], ["3-70"])
-        self.assertEqual(self.call("/api/lookup", number_request)[0], 200)
+        status, result = self.call("/api/lookup", number_request)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["records"][0]["detail"]["dob"], "")
 
     def test_all_exact_requires_operator_and_only_includes_confirmed_birth_matches(self):
         self.rows.append(dict(self.rows[0], ref="5-70", number="456", dob="",
@@ -156,7 +167,8 @@ class TestService(unittest.TestCase):
         self.assertEqual(self.call("/api/lookup", valid)[0], 202)
         approved = self.admin("approve", ticket, "--all-exact", digest, "--verified")
         self.assertEqual(approved.returncode, 0, approved.stderr)
-        self.assertEqual(self.call("/api/lookup", valid), (200, {"records": service.DEMO_RECORDS[:2]}))
+        self.assertEqual(self.call("/api/lookup", valid),
+                         (200, {"records": [expected_record(r) for r in service.DEMO_RECORDS[:2]]}))
 
     def test_all_exact_bound_to_ticket_membership_and_content(self):
         valid = self.request(BY_BIRTH)
@@ -170,7 +182,8 @@ class TestService(unittest.TestCase):
                 service.approve(self.db, self.source, other["ticket"], all_exact=digest)
         original = self.rows.copy()
         changed = dict(self.rows[0], record=dict(self.rows[0]["record"], title="Khóa khác"))
-        for dataset in ([changed, *original[1:]], original[1:],
+        changed_detail = dict(self.rows[0], detail=dict(self.rows[0]["detail"], topic="Chủ đề khác"))
+        for dataset in ([changed, *original[1:]], [changed_detail, *original[1:]], original[1:],
                         [*original, dict(original[0], ref="6-33")],
                         [*original, dict(original[0], dob="1980-01-01")]):
             self.rows = dataset
@@ -196,10 +209,48 @@ class TestService(unittest.TestCase):
             with self.assertRaises(ValueError):
                 service.approve(self.db, self.source, valid["ticket"], ["3-7"])
         self.rows[0]["record"] = legacy
+        del self.rows[0]["detail"]
         self.write_rows()
         service.approve(self.db, self.source, valid["ticket"], ["3-7"])
-        self.assertEqual(self.call("/api/lookup", valid),
-                         (200, {"records": [dict(legacy, periods="", endDate="")]}))
+        detail = dict.fromkeys(DETAIL_KEYS, "")
+        detail.update(name="Nguyễn Minh An", dob="03/04/1990")
+        expected = dict(legacy, periods="", endDate="", detail=detail)
+        self.assertEqual(self.call("/api/lookup", valid), (200, {"records": [expected]}))
+
+    def test_only_approved_details_with_identity_from_the_selected_row(self):
+        selected = self.rows[0]
+        selected.update(phone="private", address="private", link="https://example.org/private")
+        self.rows[2]["detail"] = dict(selected["detail"], organization="Đơn vị khác")
+        self.write_rows()
+        first = self.request(BY_BIRTH)
+        second = self.request(dict(BY_BIRTH, dob="1990-04-04"))
+        service.approve(self.db, self.source, first["ticket"], ["3-7"])
+        service.approve(self.db, self.source, second["ticket"], ["3-8"])
+        self.assertEqual(self.call("/api/lookup", dict(first, secret=second["secret"]))[0], 403)
+        status, payload = self.call("/api/lookup", first)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload, {"records": [expected_record(selected["record"])]})
+        self.assertEqual(payload["records"][0]["detail"].keys(), DETAIL_KEYS | {"name", "dob"})
+        status, payload = self.call("/api/lookup", second)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["records"][0]["detail"]["dob"], "04/04/1990")
+        self.assertEqual(payload["records"][0]["detail"]["organization"], "Đơn vị khác")
+
+    def test_display_record_rejects_unknown_fields_untrusted_links_and_invalid_dates(self):
+        base = self.rows[0]
+        for changes in (
+            {"name": "Tên khác"}, {"dob": "1980-01-01"}, {"phone": "private"},
+            {"link": "https://example.org"}, {"topic": "Xem https://example.org"},
+            {"organization": "www.example.org"}, {"instructor": "private@example.org"},
+            {"startDate": "2026-04-01"}, {"toDate": "31/02/2026"}, {"duration": 7},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                service.display_record(dict(base, detail=dict(base["detail"], **changes)))
+        for changes in ({"title": "https://example.org"}, {"detail": base["detail"]}):
+            with self.assertRaises(ValueError):
+                service.display_record(dict(base, record=dict(base["record"], **changes)))
+        with self.assertRaises(ValueError):
+            service.display_record(dict(base, dob="03/04/1990"))
 
     def test_explicit_refs_and_concurrent_reads(self):
         valid = self.request(BY_NUMBER)
@@ -212,7 +263,7 @@ class TestService(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             responses = list(pool.map(lambda _: self.call("/api/lookup", valid), range(2)))
         self.assertEqual(sorted(code for code, _ in responses), [200, 403])
-        self.assertIn((200, {"records": service.DEMO_RECORDS[:2]}), responses)
+        self.assertIn((200, {"records": [expected_record(r) for r in service.DEMO_RECORDS[:2]]}), responses)
 
     def test_missing_date_never_combined(self):
         valid = self.request(dict(BY_NUMBER, group="teacher", number="01"))
@@ -284,15 +335,16 @@ class TestService(unittest.TestCase):
 
     def test_same_name_demo_users_never_overlap_or_auto_approve_in_production(self):
         self.assertEqual(service.DEMO_INPUT["name"], service.SECOND_DEMO_INPUT["name"])
-        for person, records in ((service.DEMO_INPUT, service.DEMO_RECORDS),
-                                (service.SECOND_DEMO_INPUT, service.SECOND_DEMO_RECORDS)):
+        for person, records, dob in ((service.DEMO_INPUT, service.DEMO_RECORDS, "03/04/1990"),
+                                     (service.SECOND_DEMO_INPUT, service.SECOND_DEMO_RECORDS, "18/09/1992")):
             for method in (service.BY_BIRTH, service.BY_NUMBER):
                 fields = {key: person[key] for key in method}
                 pending = self.request(fields)
                 self.assertEqual(self.call("/api/lookup", pending)[0], 202)
                 raw = json.dumps(fields).encode()
                 _, body = service.process(self.db, "/api/request", "127.0.0.1", raw, demo=True)
-                self.assertEqual(self.call("/api/lookup", json.loads(body)), (200, {"records": records}))
+                expected = [expected_record(item, dob) for item in records]
+                self.assertEqual(self.call("/api/lookup", json.loads(body)), (200, {"records": expected}))
 
 
 if __name__ == "__main__":

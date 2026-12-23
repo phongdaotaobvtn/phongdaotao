@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts import build_pages
+from scripts import apps_script, build_pages
 
 
 class PublicFiles(unittest.TestCase):
@@ -16,9 +16,9 @@ class PublicFiles(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
 
-    def build(self, value):
+    def build(self, value, webapp=""):
         with (patch.object(build_pages, "OUTPUT", self.root),
-              patch.dict(os.environ, CME_ORIGIN=value),
+              patch.dict(os.environ, CME_ORIGIN=value, CME_WEBAPP_URL=webapp),
               redirect_stdout(StringIO())):
             build_pages.main()
         return {file.name: (file.read_bytes() if file.suffix == ".png" else file.read_text(encoding="utf-8"))
@@ -45,6 +45,26 @@ class PublicFiles(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.build("")
         self.assertEqual(extra.read_bytes(), b"synthetic")
+
+    def test_apps_script_landing_does_not_collect_identity(self):
+        url = "https://script.google.com/macros/s/" + "A" * 75 + "/exec"
+        demo = self.build("")
+        self.assertIn("recordDetail", demo["index.html"])
+        page = self.build("", url)
+        self.assertEqual(set(page), {"index.html", "style.css", "logo-bvtn.png"})
+        self.assertIn(f'href="{url}"', page["index.html"])
+        for marker in ("<input", "<script", "Nguyễn Minh An", "<form", "drive.google.com"):
+            self.assertNotIn(marker, page["index.html"])
+        for invalid in (url+"?name=test", url+"/", url.replace("/exec", "/dev"),
+                        url.replace("script.google.com", "example.org")):
+            with self.assertRaises(SystemExit):
+                self.build("", invalid)
+        with self.assertRaises(SystemExit):
+            self.build("https://example.org", url)
+        bundle = apps_script.bundle()
+        self.assertIn("const mode = 'apps'", bundle)
+        self.assertIn("function portalHtml_()", bundle)
+        self.assertNotIn("/spreadsheets/d/", bundle)
 
     def test_reject_invalid_hosts(self):
         for origin in ("http://example.org", "https://localhost", "https://user.github.io",

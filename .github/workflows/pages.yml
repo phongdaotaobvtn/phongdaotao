@@ -22,11 +22,16 @@ jobs:
         with:
           persist-credentials: false
       - name: Test with synthetic records
-        run: python3 -m unittest discover -s tests
+        run: |
+          python3 -m unittest discover -s tests
+          node --test tests/apps_script.cjs
       - name: Build public files
         env:
           CME_ORIGIN: ${{ vars.CME_ORIGIN }}
-        run: python3 scripts/build_pages.py
+          CME_WEBAPP_URL: ${{ vars.CME_WEBAPP_URL }}
+        run: |
+          python3 scripts/build_pages.py
+          python3 -m scripts.apps_script
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: .local/pages

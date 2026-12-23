@@ -39,6 +39,8 @@ def fixture(*, wrong_header=None):
                 layout.name: "Họ và tên\n(7)", layout.number: "SỐ CC" if code == 5 else "SỐ GCN",
                 layout.dob: "Năm sinh", layout.specialty: "Chuyên môn", layout.organization: "Đơn vị công tác",
                 layout.course: "Tên Lớp/Khoá học", layout.topic: "Chủ đề", layout.hours: "Quy đổi",
+                layout.instructor: ("Đơn vị chịu trách nhiệm/" if code == 7 else "") + "Phụ trách khoá học",
+                layout.start_date: "Từ ngày", layout.duration: "Thời gian đào tạo", layout.format: "Hình thức",
                 layout.to_date: "đến ngày\n(18)", layout.end_date: "Ngày kết thúc\n(19)", layout.periods: "Số tiết (20)",
                 layout.status: "Tình trạng cấp",
                 **dict(zip(layout.issued, ["Ngày cấp", "Tháng cấp", "Năm cấp"])),
@@ -54,6 +56,9 @@ def fixture(*, wrong_header=None):
                 (layout.number, "n", "007.0"), (layout.name, "s", "0"), (layout.dob, "str", "03/04/1990"),
                 (layout.specialty, "str", "Điều  dưỡng"), (layout.organization, "str", "Đơn vị mẫu"),
                 (layout.course, "str", "Lớp mô phỏng"), (layout.topic, "str", "Hội thảo mẫu"),
+                (layout.instructor, "str", "Giảng viên mẫu"), (layout.format, "str", "Tập trung"),
+                (layout.start_date, "str", "1/9/2026"), (layout.duration, "str", "02 ngày"),
+                (layout.to_date, "str", "2/9/2026"),
                 (layout.end_date, "str", "2/9/2026"), (layout.periods, "str", "04 tiết"),
                 (layout.hours, "str", "1,5 giờ"), (layout.status, "str", "9.Đang phát CME"),
                 (layout.issued[0], "n", "7.0"), (layout.issued[1], "n", "9"), (layout.issued[2], "n", "2026"),
@@ -86,12 +91,18 @@ class WorkbookTests(unittest.TestCase):
             self.assertEqual(row["record"]["periods"], "4 tiết")
             self.assertEqual(row["record"]["hours"], "1,5 giờ")
             self.assertEqual(row["record"]["status"], "Đang phát CME")
+            self.assertEqual(row["detail"], {
+                "organization": "Đơn vị mẫu", "instructor": "Giảng viên mẫu",
+                "startDate": "01/09/2026", "toDate": "02/09/2026", "duration": "02 ngày",
+                "format": "Tập trung", "topic": "Hội thảo mẫu",
+            })
             self.assertEqual(row["record"]["title"],
                              "Hội thảo mẫu" if row["group"] == "conference" else "Lớp mô phỏng")
             self.assertNotIn("Nội dung nội bộ", str(row))
 
     def test_invalid_header_prevents_exposing_neighboring_columns(self):
-        for col in ("course", "periods", "end_date", "to_date"):
+        for col in ("course", "periods", "end_date", "to_date", "start_date", "instructor",
+                    "organization", "duration", "format"):
             with self.subTest(col=col), self.assertRaises(ValueError):
                 wb.read_workbook(fixture(wrong_header=col))
 
@@ -178,7 +189,7 @@ class WorkbookTests(unittest.TestCase):
             wb.export([row, swapped], path)
             review, confirmed = map(json.loads, path.read_text(encoding="utf-8").splitlines())
             self.assertEqual(review["dob_candidates"], row["dob_candidates"])
-            self.assertEqual(set(confirmed), {"ref", "name", "dob", "group", "number", "record"})
+            self.assertEqual(set(confirmed), {"ref", "name", "dob", "group", "number", "record", "detail"})
             self.assertEqual(set(review), set(confirmed) | {"dob_candidates"})
 
     def test_skip_headings_and_unsafe_output(self):

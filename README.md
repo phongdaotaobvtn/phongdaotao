@@ -2,7 +2,37 @@
 
 Trang cho học viên và giảng viên xem các khóa đã tham gia, số giấy, ngày cấp, giờ quy đổi và tình trạng cấp. Nhập **họ tên và ngày sinh** để tìm các dòng khớp trên cả sáu nhóm hồ sơ. Nếu ngày sinh không dùng được, có thể tra bằng họ tên, nhóm hồ sơ và số giấy chứng nhận hoặc chứng chỉ. Sau khi duyệt, trang mở ở mục **Tất cả** với mọi hồ sơ đã xác minh, xếp mới nhất trước. Tìm theo tên khóa không cần dấu hoặc số giấy. Nút **Mới → cũ** đảo thứ tự. Có thể lọc đồng thời theo trạng thái, tháng và nhóm, rồi chọn **Xóa bộ lọc** để xem lại toàn bộ. Các thao tác này chỉ áp dụng trên những dòng đã trả về cho phiên hiện tại.
 
-## Xem bản thử
+## Triển khai qua trình duyệt với GitHub Pages và Google Apps Script
+
+**Không cần chạy chương trình trên máy cá nhân.** GitHub Actions đóng gói mã nguồn. GitHub Pages cung cấp trang vào và nút mở ứng dụng. Biểu mẫu, mã xác minh và tra cứu chạy trong ứng dụng của Google. Mỗi lần mở kết quả, Apps Script kiểm tra lại các dòng đã duyệt trên Drive. Người tra cứu không cần quyền vào bảng. Hệ thống dùng [hạn mức Apps Script của tài khoản](https://developers.google.com/apps-script/guides/services/quotas). Khi hết hạn mức hoặc khi dịch vụ gián đoạn, tra cứu có thể tạm dừng.
+
+### Cài đặt một lần
+
+1. Dùng tài khoản Google được đơn vị cho phép, tốt nhất chỉ quản lý dữ liệu CME. Tạo **thư mục riêng trong Drive của tôi** với quyền chung **Bị hạn chế**. Tạo bản sao Excel tại đó rồi mở bản sao và chọn **Tệp → Lưu dưới dạng Google Trang tính**. Xác nhận lại quyền chung của bản Trang tính và kiểm tra từng người có quyền. Chỉ người quản trị tin cậy được sửa bảng vì họ cũng sửa được [mã Apps Script gắn với bảng](https://developers.google.com/apps-script/guides/bound). Không gắn mã vào bản chia sẻ qua liên kết.
+2. Đối chiếu dữ liệu với sổ cấp tin cậy, nhất là ngày tháng sau khi chuyển từ Excel, các dòng điều chỉnh, công thức và trường văn bản. Giữ nguyên tên 6 trang, tiêu đề, vị trí các cột. Bản này **không tự đồng bộ** nếu Excel cũ thay đổi. Có thể dùng bản Google Trang tính riêng làm nguồn chính sau khi đối chiếu. Nếu cập nhật hàng loạt, thu hồi mã trước, rồi kiểm tra lại.
+3. Mở [mã cài đặt CME.gs.txt](https://phongdaotaobvtn.github.io/phongdaotao/CME.gs.txt), chọn toàn bộ và sao chép. Trong bản Google Trang tính riêng, chọn **Tiện ích mở rộng → Apps Script**. Với dự án mới, thay hàm mẫu trong `Code.gs` bằng toàn bộ nội dung vừa sao chép rồi lưu. Không dán mã vào ô của bảng. Không cần nhập liên kết Drive. Gói này chứa mã và logo, không chứa danh sách.
+4. Tải lại Google Trang tính. Chọn một ô trên dòng hồ sơ thử đã kiểm tra rồi mở **CME → Tìm hồ sơ và cấp mã từ dòng đang chọn**. Kiểm tra quyền truy cập Google yêu cầu, cấp quyền bằng tài khoản quản trị của đơn vị. Nếu chính sách của đơn vị chặn ứng dụng, liên hệ quản trị viên Google Workspace. Không cấp quyền cho khách tra cứu vào bảng.
+5. Trong Apps Script, chọn **Triển khai → Tùy chọn triển khai mới → Ứng dụng web**. Chọn chạy với tư cách **Tôi**. Giới hạn người truy cập trong tổ chức nếu phù hợp. Nếu có học viên ngoài đơn vị, chọn phạm vi nhỏ nhất cho phép họ đăng nhập Google theo chính sách của bệnh viện. Xem [hướng dẫn triển khai của Google](https://developers.google.com/apps-script/guides/web). Sao chép URL ứng dụng kết thúc bằng `/exec`. Đây là địa chỉ công khai của ứng dụng, khác liên kết bảng.
+6. Thử trực tiếp URL `/exec` bằng tài khoản học viên với hồ sơ mẫu. Kiểm tra sai ngày sinh, trùng tên, dùng lại mã, thu hồi mã, sửa dòng đã duyệt và bấm từng thẻ để đọc chi tiết. Không bật cho người dùng thật khi chưa kiểm tra.
+7. Trong GitHub, mở **Settings → Secrets and variables → Actions → Variables → New repository variable**. Đặt `CME_WEBAPP_URL` bằng URL `/exec`. Để trống `CME_ORIGIN`. Vào **Actions → GitHub Pages → Run workflow → main**. Sau khi hoàn tất, [trang GitHub Pages](https://phongdaotaobvtn.github.io/phongdaotao/) sẽ có nút **Mở trang tra cứu**. Khi chưa cấu hình dịch vụ, chỉ hiện bản thử với dữ liệu giả. Không đưa ID bảng, tệp Excel, khóa truy cập hay mã cá nhân vào GitHub.
+
+Khi cập nhật mã, sao chép lại gói mới, lưu và chọn **Triển khai → Quản lý các tùy chọn triển khai → Chỉnh sửa → Phiên bản mới** để giữ URL. Tắt bản triển khai cũ không sử dụng. Xóa biến trên GitHub chỉ gỡ nút mở, ứng dụng Google đã triển khai vẫn hoạt động cho đến khi quản trị viên tắt.
+
+### Cấp quyền xem
+
+- Cán bộ xác minh người nhận bằng hồ sơ đăng ký tin cậy. Chọn một dòng của người đó rồi dùng menu **CME**. Hệ thống tìm tên đầy đủ có dấu và ngày sinh trên cả sáu trang. Danh sách đối chiếu chỉ hiện trong bảng của cán bộ. Không xem họ tên và ngày sinh là bằng chứng danh tính.
+- Đọc từng dòng, kiểm tra đơn vị, khóa và số giấy. Nhập các mã dòng được phép xem, ví dụ `3-123 4-456`. Chỉ nhập **TẤT CẢ** khi chắc chắn mọi dòng đúng người. Nếu ngày sinh thiếu hoặc mâu thuẫn, chỉ cấp riêng dòng đang chọn, dùng cách tra theo nhóm và số giấy.
+- Trao riêng mã dùng một lần cho đúng người. Mã có hiệu lực tối đa 30 phút. Người tra cứu nhập họ tên, ngày sinh hoặc nhóm và số giấy, rồi dán mã. Kết quả tự đóng sau 5 phút. Dùng **CME → Thu hồi tất cả mã đang chờ** để vô hiệu các mã chưa dùng. Không thể thu hồi ảnh chụp hoặc dữ liệu đã xem.
+- Mã đã dùng, sai, hết hạn, dòng thay đổi nội dung hiển thị, bảng chia sẻ qua liên kết hay tra cứu sai đều không trả dữ liệu. Apps Script lưu dấu đối chiếu, ID bảng, mã dòng và hạn dùng trong thuộc tính của dự án. Mã hết hạn được dọn ở lần cấp sau. Không lưu mã nguyên văn vào bảng. Mỗi lần cấp tối đa 60 dòng.
+- Chọn một thẻ để xem họ tên, ngày sinh đã đối chiếu, đơn vị, tên khóa, phụ trách chương trình, thời gian, số tiết bằng số và chữ nếu có, số giấy và trạng thái cấp. Kết quả không thay thế giấy chứng nhận. Người có mã và thông tin tương ứng có thể sử dụng mã trước chủ hồ sơ, vì vậy cần giữ kín mã và xác minh người nhận.
+
+---
+
+## Phần dành cho nhà phát triển và phương án máy chủ Python tùy chọn
+
+Các bước dưới đây độc lập với phương án Apps Script ở trên.
+
+### Xem bản thử
 
 Dùng Python 3.10 trở lên tại thư mục dự án.
 
@@ -46,7 +76,7 @@ Lệnh đầu chỉ in thống kê. Lệnh sau tạo tệp riêng để cán b�
 
 Mã `3-123` chỉ dòng 123 của nhóm 3. Danh mục, theo dõi cấp phát và báo cáo số lượng không tham gia ghép hồ sơ cá nhân. Xem cấu hình cột trong [server/workbook.py](server/workbook.py).
 
-- Chuẩn hóa Unicode NFC, hoa thường và khoảng trắng, giữ dấu tiếng Việt. Tên được so khớp đầy đủ. Chuyên môn và đơn vị chỉ được dùng khi tính thống kê, không cần nhập và không được xuất vào tệp tra cứu riêng.
+- Chuẩn hóa Unicode NFC, hoa thường và khoảng trắng, giữ dấu tiếng Việt. Tên được so khớp đầy đủ. Chuyên môn chỉ dùng để tính thống kê. Đơn vị công tác được lọc để hiển thị trong chi tiết của dòng đã duyệt.
 - Đọc ngày Excel, ngày/tháng/năm, một số định dạng ngày tiếng Anh và ISO. Nếu tháng/ngày/năm là cách đọc duy nhất hợp lệ và khớp cả ba cột ngày, tháng, năm riêng thì lấy ngày đã đối chiếu. Nếu cả hai cách đều hợp lệ mà thứ tự mâu thuẫn, chỉ ghi hai phương án cho cán bộ kiểm tra. Ngoài ra, bỏ ngày không hợp lệ, mâu thuẫn với thành phần có giá trị ở cột tách rời hoặc ngoài khoảng từ 1900 đến năm hiện tại trừ 14. Các dòng này vẫn tra được bằng số giấy.
 - `names_with_different_dobs` đếm tên có nhiều ngày sinh. `name_years_with_different_dobs` đếm tổ hợp họ tên và năm sinh có nhiều ngày sinh. `review_only_dob_rows` đếm dòng cần đối chiếu thứ tự ngày tháng. `unusable_dob_rows` đếm các dòng còn lại không thể dùng ngày sinh.
 - `complete_triple_rows` đếm dòng đủ họ tên, chuyên môn, đơn vị. `repeated_triples` đếm tổ hợp xuất hiện nhiều lần. `triples_with_different_dobs` và `triples_with_different_years` chỉ so sánh các ngày sinh qua bộ lọc. Không suy ra số người từ số dòng.
@@ -79,7 +109,7 @@ if ($LASTEXITCODE -eq 0) { $data = $updated }
 
 Dùng kho riêng cho mã nguồn dự án. Trên nhánh `main` chỉ đưa mã nguồn, kiểm thử giả, tài liệu và cấu hình workflow. Trong **Settings → Pages → Build and deployment → Source**, chọn **GitHub Actions**. Chạy [workflow GitHub Pages](.github/workflows/pages.yml) từ **Actions** hoặc đẩy thay đổi lên `main`. Xem [hướng dẫn GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
-- Khi chưa có biến kho `CME_ORIGIN`, workflow kiểm thử và chỉ đóng gói bốn tệp giao diện mẫu. Địa chỉ mặc định của dự án có dạng `https://<tai-khoan>.github.io/<ten-kho>/`.
+- Khi cả hai biến dịch vụ đều trống, workflow kiểm thử và đóng gói giao diện mẫu cùng tệp mã Apps Script. Địa chỉ mặc định của dự án có dạng `https://<tai-khoan>.github.io/<ten-kho>/`.
 - Để dùng thật, triển khai máy chủ HTTPS ở bước sau trước. Đặt **Settings → Secrets and variables → Actions → Variables → New repository variable** với tên `CME_ORIGIN` và giá trị như `https://cme.example.org`. Chạy lại workflow. Giá trị này là địa chỉ công khai của dịch vụ, không kèm đường dẫn.
 - [GitHub Pages phục vụ trang tĩnh](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages). Ở chế độ thật, gói xuất bản chỉ chứa một trang nhúng dịch vụ do đơn vị kiểm soát. Biểu mẫu, kết quả và API cùng nằm trên miền HTTPS riêng. Không bật CORS. Dùng tài khoản hoặc tên miền Pages do đơn vị kiểm soát, vì mọi dự án trên cùng một miền github.io có chung nguồn gốc trình duyệt. Hạn chế người được sửa kho và cấu hình triển khai.
 
@@ -140,6 +170,6 @@ python -m server.service revoke --db $db --ticket $ticket
 python -m server.service revoke --db $db --all
 ```
 
-Cơ sở dữ liệu SQLite chứa giá trị băm đối chiếu, mã yêu cầu, hạn sử dụng và nội dung được duyệt đang chờ xem. Dữ liệu hết hạn được dọn ở lần truy cập cơ sở dữ liệu tiếp theo. Bảo vệ cả bản sao lưu và thiết bị quản trị. Không gửi địa chỉ, điện thoại, ghi chú nội bộ, danh sách lớp hoặc ngày sinh trong kết quả. Người đã mở vẫn có thể chụp màn hình. Việc xác minh của cán bộ là bắt buộc trong thiết kế này. Xem thêm [hướng dẫn phân quyền của OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+Cơ sở dữ liệu SQLite chứa giá trị băm đối chiếu, mã yêu cầu, hạn sử dụng và nội dung được duyệt đang chờ xem. Dữ liệu hết hạn được dọn ở lần truy cập cơ sở dữ liệu tiếp theo. Bảo vệ cả bản sao lưu và thiết bị quản trị. Không gửi địa chỉ, điện thoại, ghi chú nội bộ hoặc danh sách lớp trong kết quả. Chỉ hiện ngày sinh hợp lệ của dòng đã duyệt. Người đã mở vẫn có thể chụp màn hình. Việc xác minh của cán bộ là bắt buộc trong thiết kế này. Xem thêm [hướng dẫn phân quyền của OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 
 Giao diện tham khảo [trang Sinh hoạt Khoa học 2026](https://vuhoangus.github.io/shkh-2026/). Tệp [logo Bệnh viện Thống Nhất](https://vuhoangus.github.io/shkh-2026/assets/logo-bvtn.png) được lưu tại chỗ nên trình duyệt không cần liên hệ trang mẫu khi tra cứu.

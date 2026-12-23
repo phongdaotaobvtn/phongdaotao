@@ -70,6 +70,10 @@
           </div>
         </fieldset>
       </div>
+      <fieldset id="access" hidden disabled>
+        <label for="code">Mã tra cứu dùng một lần</label>
+        <div class="field"><svg><use href="#i-lock"/></svg><input id="code" type="password" autocomplete="off" required maxlength="40" placeholder="Dán mã do Phòng Đào tạo cấp" spellcheck="false"></div>
+      </fieldset>
       <p id="error" class="error" role="alert" hidden></p>
       <button type="submit" class="primary" id="submit" disabled><svg><use href="#i-search"/></svg>Tra cứu</button>
       <button type="button" class="link alternative" id="serial">Tra bằng số GCN hoặc chứng chỉ</button>
@@ -135,7 +139,7 @@
     </div>
     <div id="records"></div>
     <p id="noMatch" hidden>Không có hồ sơ phù hợp. Hãy thử từ khóa khác hoặc xóa bộ lọc.</p>
-    <p class="explain">Thẻ ngày hiển thị ngày kết thúc khóa học. Nếu thiếu, thẻ dùng ngày cấp và ghi rõ “Ngày cấp”.</p>
+    <p class="explain">Chọn hồ sơ để xem chi tiết. Thẻ ngày hiển thị ngày kết thúc khóa học hoặc ngày cấp nếu thiếu ngày kết thúc.</p>
     <p class="note"><svg><use href="#i-lock"/></svg>Kết quả tự đóng sau 5 phút.</p>
   </section>
 
@@ -144,6 +148,12 @@
     <button class="link" data-dialog="privacy">Quyền riêng tư</button>
   </footer>
 </main>
+<dialog id="recordDetail" aria-labelledby="detailTitle">
+  <button class="close link" aria-label="Đóng chi tiết"><svg><use href="#i-close"/></svg></button>
+  <h2 id="detailTitle">Chi tiết hồ sơ CME</h2>
+  <div id="detailBody"></div>
+  <p class="disclaimer">Thông tin tra cứu không thay thế bản giấy do bệnh viện cấp.</p>
+</dialog>
 <dialog id="guide" aria-labelledby="guideTitle">
   <button class="close link" aria-label="Đóng"><svg><use href="#i-close"/></svg></button>
   <h2 id="guideTitle">Hướng dẫn tra cứu</h2>

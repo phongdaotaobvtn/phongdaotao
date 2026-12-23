@@ -2,7 +2,7 @@
 
 import argparse
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime
 import hashlib
 from http import HTTPStatus
 from ipaddress import ip_address
@@ -28,6 +28,8 @@ FILES = {
 }
 LEGACY_FIELDS = ("type", "title", "number", "date", "hours", "status")
 FIELDS = LEGACY_FIELDS + ("periods", "endDate")
+DETAIL_FIELDS = ("organization", "instructor", "startDate", "duration", "format", "topic", "toDate")
+LINK = re.compile(r"//[\w.-]|\b(?:https?|ftp|mailto|file|tel|javascript|data):|\bwww\.|@", re.I)
 GROUPS = {"conference", "certificate", "diploma", "adjustment", "teacher", "volunteer"}
 BY_NUMBER = ("name", "group", "number")
 BY_BIRTH = ("name", "dob")
@@ -57,12 +59,30 @@ SECOND_DEMO_RECORDS = [
          number="0168", date="21/09/2026", hours="24 giờ", status="Hoàn tất",
          periods="24 tiết", endDate="20/09/2026"),
 ]
+DEMO_DETAILS = {
+    "0123": dict(organization="Bệnh viện Mẫu A", instructor="Nhóm giảng viên an toàn người bệnh",
+                 startDate="11/08/2026", duration="1 ngày", format="Hội thảo khoa học",
+                 topic="Nhận diện và phòng ngừa sự cố y khoa", toDate="11/08/2026"),
+    "002-DEMO": dict(organization="Bệnh viện Mẫu A", instructor="Nhóm giảng viên cấp cứu",
+                     startDate="02/07/2026", duration="2 ngày", format="Khóa đào tạo",
+                     topic="Xử trí cấp cứu ban đầu", toDate="03/07/2026"),
+    "003-DEMO": dict(organization="Bệnh viện Mẫu A", instructor="Nhóm giảng viên điều dưỡng",
+                     startDate="14/05/2026", duration="5 ngày", format="Đào tạo thực hành",
+                     topic="Theo dõi và chăm sóc sau mổ", toDate="18/05/2026"),
+    "0168": dict(organization="Bệnh viện Mẫu B", instructor="Nhóm giảng viên kiểm soát nhiễm khuẩn",
+                 startDate="18/09/2026", duration="3 ngày", format="Đào tạo thực hành",
+                 topic="Phòng ngừa lây nhiễm trong cơ sở y tế", toDate="20/09/2026"),
+}
+
+
+def display_name(value):
+    if not isinstance(value, str) or len(value) > 350 or not value.strip() or "\0" in value:
+        raise ValueError("Trường văn bản không hợp lệ.")
+    return unicodedata.normalize("NFC", " ".join(value.split()))
 
 
 def normalize(value):
-    if not isinstance(value, str) or len(value) > 350 or not value.strip() or "\0" in value:
-        raise ValueError("Trường văn bản không hợp lệ.")
-    return unicodedata.normalize("NFC", " ".join(value.split())).casefold()
+    return display_name(value).casefold()
 
 
 def fingerprint(ticket, row, fields):
@@ -104,6 +124,46 @@ def rows(source):
             yield json.loads(line)
 
 
+def confirmed_birth(row):
+    if row["dob"] == "" or row.get("dob_candidates"):
+        return None
+    if not isinstance(row["dob"], str):
+        raise ValueError("Ngày sinh không hợp lệ.")
+    birth = date.fromisoformat(row["dob"])
+    if birth.isoformat() != row["dob"] or birth >= date.today():
+        raise ValueError("Ngày sinh không hợp lệ.")
+    return birth
+
+
+def display_record(row):
+    """Project one authorized private row onto the public-facing record schema."""
+    record = row["record"]
+    if not isinstance(record, dict) or set(record) not in (set(LEGACY_FIELDS), set(FIELDS)):
+        raise ValueError("Dữ liệu hiển thị không hợp lệ.")
+    detail = row.get("detail", dict.fromkeys(DETAIL_FIELDS, ""))
+    if not isinstance(detail, dict) or set(detail) != set(DETAIL_FIELDS):
+        raise ValueError("Chi tiết hồ sơ không hợp lệ.")
+
+    # The identity always comes from the matched row, never from a display field.
+    name = display_name(row["name"])
+    birth = confirmed_birth(row)
+    result = {key: record.get(key, "") for key in FIELDS}
+    for value in (name, *result.values(), *detail.values()):
+        if not isinstance(value, str) or len(value) > 2000 or "\0" in value or LINK.search(value):
+            raise ValueError("Nội dung hiển thị không hợp lệ.")
+    for value in (result["date"], result["endDate"], detail["startDate"], detail["toDate"]):
+        if value:
+            if not re.fullmatch(r"[0-9]{2}/[0-9]{2}/[0-9]{4}", value):
+                raise ValueError("Định dạng ngày không hợp lệ.")
+            datetime.strptime(value, "%d/%m/%Y")
+    result["detail"] = {
+        "name": name,
+        "dob": birth.strftime("%d/%m/%Y") if birth else "",
+        **{key: detail[key] for key in DETAIL_FIELDS},
+    }
+    return result
+
+
 def select_records(source_rows, refs, ticket, expected):
     """The primary row must match the submitted details. Never infer extra rows."""
     wanted = set(refs)
@@ -119,18 +179,12 @@ def select_records(source_rows, refs, ticket, expected):
             continue
         if ref == refs[0] and not matches(ticket, row, expected):
             raise ValueError("Dòng đầu không khớp yêu cầu.")
-        birth = date.fromisoformat(row["dob"]) if row["dob"] and not row.get("dob_candidates") else None
+        birth = confirmed_birth(row)
         person = normalize(row["name"]), birth
-        if (ref in found or (identity and identity != person) or
-                (not birth and len(refs) > 1) or (birth and birth >= date.today())):
+        if ref in found or (identity and identity != person) or (not birth and len(refs) > 1):
             raise ValueError("Kiểm tra lại mã dòng, họ tên và ngày sinh.")
         identity = person
-        record = row["record"]
-        if not isinstance(record, dict) or set(record) not in (set(LEGACY_FIELDS), set(FIELDS)):
-            raise ValueError("Dữ liệu hiển thị không hợp lệ.")
-        if any(not isinstance(value, str) or len(value) > 2000 for value in record.values()):
-            raise ValueError("Dữ liệu hiển thị không hợp lệ.")
-        found[ref] = {key: record.get(key, "") for key in FIELDS}
+        found[ref] = display_record(row)
     if found.keys() != wanted:
         raise ValueError("Không tìm thấy đủ các dòng đã chọn.")
     return [found[ref] for ref in refs]
@@ -251,7 +305,10 @@ def request_ticket(conn, data, demo):
     if demo:
         for person, records in ((DEMO_INPUT, DEMO_RECORDS), (SECOND_DEMO_INPUT, SECOND_DEMO_RECORDS)):
             if matches(ticket, person, expected):
-                payload = json.dumps({"records": records})
+                payload = json.dumps({"records": [
+                    display_record(dict(person, record=item, detail=DEMO_DETAILS[item["number"]]))
+                    for item in records
+                ]})
                 break
     ttl = APPROVED_TTL if payload else REQUEST_TTL
     conn.execute("INSERT INTO tickets VALUES (?, ?, ?, ?, ?)",
