@@ -8,11 +8,13 @@ const source = execFileSync(process.platform==='win32'?'python':'python3',
   ['-c','from scripts.apps_script import bundle;import sys;sys.stdout.buffer.write(bundle().encode())'],
   {encoding:'utf8'});
 
-function setup() {
-  const state = {store:new Map(), shared:false, time:Date.now(), hits:0, fields:new Map()};
+function setup(advanced=false) {
+  const state = {store:new Map(), shared:false, time:Date.now(), hits:0, fields:new Map(),
+    reads:[], batches:[], sweeps:0};
   const properties = {
     setProperty:(key,value)=>state.store.set(key,value), getProperty:key=>state.store.get(key),
-    getProperties:()=>Object.fromEntries(state.store),deleteProperty:key=>state.store.delete(key)
+    getProperties:()=>{state.sweeps++;return Object.fromEntries(state.store);},
+    deleteProperty:key=>state.store.delete(key)
   };
   const book = {getId:()=>'synthetic-private-id',getSpreadsheetTimeZone:()=>'Asia/Ho_Chi_Minh',
     getSheetByName:name=>state.fields.get(name)};
@@ -31,8 +33,23 @@ function setup() {
       getActiveSpreadsheet:()=>book, getUi:()=>state.ui
     }
   };
+  if (advanced) services.Sheets={Spreadsheets:{Values:{batchGet:(id,options)=>{
+    assert.equal(id,book.getId());
+    assert.equal(options.valueRenderOption,'FORMULA');
+    assert.equal(options.dateTimeRenderOption,'SERIAL_NUMBER');
+    state.batches.push(options.ranges.length);
+    const valueRanges=options.ranges.map(address=>{
+      const [,sheet,col,first,end,last]=/^'(.+)'!([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(address);
+      const start=api.column_(col);
+      const range=book.getSheetByName(sheet).getRange(+first,start+1,+last-first+1,api.column_(end)-start+1);
+      const values=range.getValues();
+      while(values.length && !values.at(-1).some(Boolean)) values.pop();
+      return values.length ? {values} : {};
+    });
+    return {valueRanges};
+  }}}};
   const api = vm.runInNewContext(source +
-    '\n({layouts:LAYOUTS_,column_,readRows_,grant_,birth_,redeem,issue_,clearGrants_,portalHtml_})',services);
+    '\n({layouts:LAYOUTS_,column_,rowsByRefs_,candidates_,grant_,birth_,redeem,issue_,diagnose_,sweep_,portalHtml_})',services);
   const rows = {};
   for (const [id,l] of Object.entries(api.layouts)) {
     const header=[], values=[];
@@ -49,13 +66,28 @@ function setup() {
       periods:'960 tiết',duration:'06 tháng',start_date:'01/01/2026',to_date:'01/07/2026',
       topic:'https://example.org/internal',status:'10.Hoàn tất'
     })) fill(values,key,value);
-    state.fields.set(l.sheet,{getLastRow:()=>l.header+1,values,
-      getRange:start=>({getDisplayValues:()=>[header],getValues:()=>[values],getFormulas:()=>[[]]})});
-    rows[id]=api.readRows_(book,id)[0];
+    const table=new Map([[l.header,header],[l.header+1,values]]);
+    state.fields.set(l.sheet,{getLastRow:()=>Math.max(...table.keys()),values,table,header,
+      getRange:(first,col,count,width)=>{
+        const read=kind=>{
+          state.reads.push({id,first,col,count,width,kind});
+          return Array.from({length:count},(_,i)=>{
+            const row=table.get(first+i)||[];
+            return Array.from({length:width},(_,j)=>{
+              const v=row[col-1+j]??'';
+              return kind==='values' || String(v).startsWith('=') ? v : '';
+            });
+          });
+        };
+        return {getValues:()=>read('values'),getFormulas:()=>read('formulas')};
+      }});
+    rows[id]=api.rowsByRefs_(book,[id+'-'+(l.header+1)])[0];
   }
   book.getActiveSheet=()=>({getName:()=>api.layouts[3].sheet});
   book.getCurrentCell=()=>({getRow:()=>api.layouts[3].header+1});
-  return {api,state,rows,issue:ids=>api.grant_(book.getId(),ids.map(i=>rows[i]))};
+  state.reads.length=state.batches.length=0;
+  return {api,state,book,rows,issue:ids=>api.grant_(book.getId(),ids.map(i=>rows[i])),
+    revoke:()=>api.sweep_(properties,true)};
 }
 const person = {name:'  HỌC  VIÊN Mẫu ',dob:'1990-04-03'};
 test('menu lists exact matches only and grants a reviewed subset',()=>{
@@ -94,7 +126,7 @@ test('correct identity and single-use grant return only authorized rows',()=>{
   }
   assert(!JSON.stringify(result).includes('synthetic-private-id'));
   assert.equal(api.redeem({...person,code}),null);
-  assert.equal(state.store.size,0);
+  assert.deepEqual([...state.store.keys()],['sweep']);
 });
 test('no implicit merges, including same name and different date, missing date or duplicate rows',()=>{
   const {api,issue}=setup();
@@ -109,13 +141,13 @@ test('no implicit merges, including same name and different date, missing date o
   assert.equal(api.redeem(query).records[0].detail.dob,'');
 });
 test('expired, revoked, publicly shared and changed workbooks fail closed',()=>{
-  const {api,state,issue}=setup();
+  const {api,state,issue,revoke}=setup();
   const query=()=>({...person,code:issue([3])});
   const expired=query();
   state.time+=1800001;
   assert.equal(api.redeem(expired),null);
   const revoked=query();
-  api.clearGrants_(true);
+  revoke();
   assert.equal(api.redeem(revoked),null);
   const changed=query();
   state.shared=true;
@@ -126,4 +158,93 @@ test('expired, revoked, publicly shared and changed workbooks fail closed',()=>{
   state.fields.get(l.sheet).values[api.column_(l.organization)]='Khác';
   assert.equal(api.redeem(changed),null);
   assert(!api.portalHtml_().includes('synthetic-private-id'));
+});
+
+for (const advanced of [false,true]) {
+  const mode=advanced?'batchGet':'SpreadsheetApp';
+  test(mode+' diagnostics are private, aggregate only and issue no code',()=>{
+    const {state,api}=setup(advanced);
+    let report;
+    state.ui={alert:message=>{report=message;}};
+    api.diagnose_();
+    assert.match(report,/Có 4 dòng/);
+    assert(report.includes(mode));
+    assert.doesNotMatch(report,/Học Viên|synthetic-private-id|1990/);
+    assert.equal(state.store.size,0);
+    state.shared=true;
+    api.diagnose_();
+    assert.match(report,/chưa hoàn tất/);
+  });
+  test(mode+' scans a single column before projecting candidates on 5,303 synthetic rows',()=>{
+    const {api,state,book,rows}=setup(advanced);
+    const sizes=[4274,514,407,9,55,44];
+    let previous=0;
+    for (const [id,l] of Object.entries(api.layouts)) {
+      const {table,values}=state.fields.get(l.sheet);
+      const size=sizes[id-3],width=api.column_(l.status)+1;
+      previous+=(size*2+1)*width;
+      const other=[];
+      other[api.column_(l.name)]='Người khác';
+      for(let i=2;i<=size;i++) table.set(l.header+i,other);
+      if(id==='3') previous+=width*3;
+      assert(values.length>0);
+    }
+    const [base]=api.rowsByRefs_(book,[rows[3].ref]);
+    const found=api.candidates_(book,base);
+    assert.deepEqual(Array.from(found,r=>r.ref),['3-5','4-5','5-5','6-5']);
+    const cells=state.reads.reduce((sum,r)=>sum+r.count*r.width,0);
+    assert.equal(state.reads.filter(r=>r.width===1).reduce((sum,r)=>sum+r.count,0),5303);
+    assert(cells<6500 && cells/previous<0.02);
+    if (advanced) assert.deepEqual(state.batches,[2,12,6]);
+    console.log(mode,{cells,previous,operations:advanced?state.batches.length:state.reads.length});
+  });
+  test(mode+' merges only contiguous rows, preserves grant order, ignores formulas and rejects header drift',()=>{
+    const {api,state,book}=setup(advanced);
+    const l=api.layouts[3],sheet=state.fields.get(l.sheet);
+    const refs=[];
+    for(let i=5;i<65;i++){
+      const row=[...sheet.values];
+      row[api.column_(l.instructor)]='=OTHER()';
+      row[api.column_(l.number)]=String(i);
+      sheet.table.set(i,row);
+      refs.unshift('3-'+i);
+    }
+    const selected=api.rowsByRefs_(book,refs);
+    assert.equal(selected.length,60);
+    assert.equal(selected[0].number,'64');
+    assert.equal(selected[0].record.detail.instructor,'');
+    assert.deepEqual(state.reads.filter(r=>r.kind==='values').map(r=>r.count),[1,60]);
+    const code=api.grant_(book.getId(),selected);
+    const result=api.redeem({...person,code});
+    assert.equal(result.records.length,60);
+    assert.equal(result.records[0].number,'64');
+    state.reads.length=state.batches.length=0;
+    const sparse=refs.filter((_,i)=>i%2===0);
+    api.rowsByRefs_(book,sparse);
+    assert(state.reads.every(r=>r.count===1));
+    if(advanced) assert.deepEqual(state.batches,[12,12,7]);
+    const second=api.grant_(book.getId(),selected);
+    sheet.header[api.column_(l.instructor)]='Ghi chú';
+    assert.equal(api.redeem({...person,code:second}),null);
+  });
+  test(mode+' handles empty tabs, a large gap and a name after the chunk boundary',()=>{
+    const {api,state,book,rows}=setup(advanced);
+    const sheet=state.fields.get(api.layouts[3].sheet);
+    sheet.table.set(5006,sheet.values);
+    state.fields.get(api.layouts[5].sheet).table.delete(5);
+    const found=api.candidates_(book,rows[3]);
+    assert.deepEqual(Array.from(found,r=>r.ref),['3-5','3-5006','4-5','6-5']);
+    assert(state.reads.every(r=>r.count<=5000));
+  });
+}
+test('grant cleanup runs once per minute, expiry is always enforced',()=>{
+  const {state,issue,api}=setup();
+  const code=issue([3]);
+  for(let i=0;i<20;i++) issue([3]);
+  assert.equal(state.sweeps,1);
+  state.time+=1800001;
+  assert.equal(api.redeem({...person,code}),null);
+  issue([3]);
+  assert.equal(state.sweeps,2);
+  assert.equal(state.store.size,2);
 });

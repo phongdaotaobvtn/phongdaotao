@@ -95,32 +95,104 @@ function record_(id,index,cells) {
   return {ref:id+'-'+index, name:lower_(name), dob, group:l.group, number, record};
 }
 
-function readRows_(book,id,only,name) {
-  const l = LAYOUTS_[id], sheet = book.getSheetByName(l.sheet);
-  const width = column_(l.status)+1;
-  checkHeader_(l,sheet.getRange(l.header,1,1,width).getDisplayValues()[0]);
-  const first = only || l.header+1;
-  const size = only ? 1 : sheet.getLastRow()-l.header;
-  if (first <= l.header || size > 50000) throw Error('range');
-  if (size <= 0) return [];
-  const range = sheet.getRange(first,1,size,width);
-  const tz = book.getSpreadsheetTimeZone();
-  const values = range.getValues(), formulas = range.getFormulas();
-  const records = [];
-  const nameColumn = column_(l.name);
-  values.forEach((row,i) => {
-    if (name && lower_(row[nameColumn]) !== name) return;
-    const item = record_(id,first+i,row.map((value,j) => {
-      if (formulas[i][j]) return '';
-      return value instanceof Date ? Utilities.formatDate(value,tz,'yyyy-MM-dd') : value;
-    }));
-    if (item) records.push(item);
-  });
-  return records;
+// Keep each native read bounded. The optional Sheets service combines multiple ranges
+// into a single request. Either path ignores calculated values and preserves row numbers.
+const NAME_CHUNK_ = 5000;
+const RANGE_BATCH_ = 12;
+const MAX_GRANT_ = 60;
+
+function readRanges_(book, ranges, visit) {
+  const advanced = typeof Sheets !== 'undefined';
+  const tz = advanced ? null : book.getSpreadsheetTimeZone();
+  const sheets = new Map();
+  for (let start=0; start<ranges.length; start+=RANGE_BATCH_) {
+    const batch = ranges.slice(start,start+RANGE_BATCH_);
+    if (advanced) {
+      const addresses = batch.map(({id,first,last,names}) => {
+        const l = LAYOUTS_[id], tab = l.sheet.replace(/'/g,"''");
+        return "'" + tab + "'!" + (names ? l.name : "A") + first + ":" + (names ? l.name : l.status) + last;
+      });
+      const response = Sheets.Spreadsheets.Values.batchGet(book.getId(), {
+        ranges:addresses, majorDimension:'ROWS', valueRenderOption:'FORMULA', dateTimeRenderOption:'SERIAL_NUMBER'
+      });
+      if (response.valueRanges.length !== batch.length) throw Error('incomplete');
+      batch.forEach((spec,i) => {
+        const values = response.valueRanges[i].values || [];
+        if (values.length > spec.last-spec.first+1) throw Error('range');
+        values.forEach((row,j) => visit(spec,spec.first+j,row.map(v =>
+          typeof v === 'string' && v.startsWith('=') ? '' : v)));
+      });
+      continue;
+    }
+    for (const spec of batch) {
+      const {id,first,last,names} = spec;
+      const l = LAYOUTS_[id];
+      if (!sheets.has(id)) sheets.set(id,book.getSheetByName(l.sheet));
+      const range = sheets.get(id).getRange(first,names ? column_(l.name)+1 : 1,
+        last-first+1,names ? 1 : column_(l.status)+1);
+      // Name hits only identify candidates. Always re-read and verify their raw cells.
+      const values = range.getValues();
+      const formulas = names ? null : range.getFormulas();
+      values.forEach((row,i) => visit(spec,first+i,names ? row : row.map((value,j) => {
+        if (formulas[i][j]) return '';
+        return value instanceof Date ? Utilities.formatDate(value,tz,'yyyy-MM-dd') : value;
+      })));
+    }
+  }
 }
-function rowByRef_(book,ref) {
-  const [id,index] = ref.split('-');
-  const row = readRows_(book,id,+index)[0];
-  if (!row || row.ref !== ref) throw Error('missing');
-  return row;
+
+function headers_(ids) {
+  return ids.map(id => ({id,first:LAYOUTS_[id].header,last:LAYOUTS_[id].header,header:true}));
+}
+
+function rowsByRefs_(book,refs,scan=false) {
+  const ordered = new Map(), found = new Map();
+  for (const ref of refs) {
+    const match = /^([3-8])-([1-9]\d{0,6})$/.exec(ref);
+    if (!match || +match[2] <= LAYOUTS_[match[1]].header) throw Error('ref');
+    const id = match[1];
+    if (!ordered.has(id)) ordered.set(id,[]);
+    ordered.get(id).push(+match[2]);
+  }
+  const ranges = scan ? [] : headers_([...ordered.keys()]);
+  for (const [id,indices] of ordered) {
+    let span;
+    for (const index of indices.sort((a,b)=>a-b)) {
+      // Merge adjacent approved rows only. Do not fetch an intervening person's row.
+      if (span && index === span.last+1 && index-span.first < MAX_GRANT_) span.last = index;
+      else {
+        span = {id,first:index,last:index};
+        ranges.push(span);
+      }
+    }
+  }
+  let headers = 0;
+  readRanges_(book,ranges,({id,header},index,values)=>{
+    if (header) { checkHeader_(LAYOUTS_[id],values); headers++; return; }
+    const row = record_(id,index,values);
+    if (row) found.set(row.ref,row);
+  });
+  if (scan) return [...found.values()];
+  if (headers !== ordered.size || found.size !== refs.length) throw Error('changed');
+  return refs.map(ref=>found.get(ref));
+}
+
+function candidates_(book,base) {
+  if (!base.dob) return [base];
+  const ids = Object.keys(LAYOUTS_);
+  const ranges = headers_(ids), refs = [];
+  for (const id of ids) {
+    const l = LAYOUTS_[id], last = book.getSheetByName(l.sheet).getLastRow();
+    if (last-l.header>50000) throw Error('range');
+    for (let first=l.header+1; first<=last; first+=NAME_CHUNK_) {
+      ranges.push({id,first,last:Math.min(last,first+NAME_CHUNK_-1),names:true});
+    }
+  }
+  let headers = 0;
+  readRanges_(book,ranges,({id,header},index,row)=>{
+    if (header) { checkHeader_(LAYOUTS_[id],row); headers++; return; }
+    if (lower_(row[0])===base.name) refs.push(id+'-'+index);
+  });
+  if (headers!==ids.length) throw Error('header');
+  return rowsByRefs_(book,refs,true).filter(row=>row.name===base.name && row.dob===base.dob);
 }

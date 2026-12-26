@@ -3,6 +3,7 @@
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('CME')
     .addItem('Tìm hồ sơ và cấp mã từ dòng đang chọn','issue_')
+    .addItem('Kiểm tra cấu hình và tốc độ đọc','diagnose_')
     .addItem('Thu hồi tất cả mã đang chờ','revoke_').addToUi();
 }
 
@@ -15,6 +16,39 @@ function doGet() {
 function privateBook_(id) {
   const file = DriveApp.getFileById(id);
   if (file.isTrashed() || file.getSharingAccess() !== DriveApp.Access.PRIVATE) throw Error('permissions');
+}
+
+// Run only from the spreadsheet menu. No personal values, codes or source URLs in reports.
+function diagnose_() {
+  const ui = SpreadsheetApp.getUi();
+  const started = Date.now();
+  const mode = typeof Sheets === 'undefined' ? 'SpreadsheetApp' : 'Sheets API · batchGet';
+  try {
+    const book = SpreadsheetApp.getActiveSpreadsheet();
+    privateBook_(book.getId());
+    const ids = Object.keys(LAYOUTS_);
+    let headers = 0;
+    readRanges_(book,headers_(ids),({id},_,values)=>{
+      checkHeader_(LAYOUTS_[id],values);
+      headers++;
+    });
+    if (headers !== ids.length) throw Error('header');
+    const lines = [mode, 'Đã kiểm tra quyền truy cập chung và tiêu đề của '+headers+' trang.'];
+    const active = book.getActiveSheet().getName();
+    const tab = ids.find(id=>LAYOUTS_[id].sheet===active);
+    const row = book.getCurrentCell().getRow();
+    if (tab && row>LAYOUTS_[tab].header) {
+      const [base] = rowsByRefs_(book,[tab+'-'+row]);
+      const before = Date.now();
+      const matches = candidates_(book,base);
+      lines.push(base.dob ? 'Tìm trên 6 trang trong '+(Date.now()-before)+' ms. Có '+matches.length+' dòng cần đối chiếu.'
+        : 'Ngày sinh cần đối chiếu. Chỉ có thể tra riêng dòng này bằng số giấy.');
+    } else lines.push('Chọn một dòng hồ sơ và chạy lại để đo thời gian tìm kiếm.');
+    lines.push('Tổng thời gian kiểm tra '+(Date.now()-started)+' ms. Không cấp mã.');
+    ui.alert(lines.join('\n'));
+  } catch (_) {
+    ui.alert('Kiểm tra chưa hoàn tất. Hãy kiểm tra quyền Bị hạn chế, cấu trúc 6 trang, dòng đang chọn và quyền dùng '+mode+'.');
+  }
 }
 
 function digest_(data) {
@@ -34,29 +68,36 @@ function locked_(operation) {
   finally { lock.releaseLock(); }
 }
 
-function clearGrants_(all) {
-  locked_(store => {
-    for (const [key,text] of Object.entries(store.getProperties())) {
-      if (key.startsWith('once.') && (all || JSON.parse(text).expires<=Date.now())) store.deleteProperty(key);
-    }
-  });
+function sweep_(store,all) {
+  const now = Date.now();
+  const last = Number(store.getProperty('sweep') || 0);
+  if (!all && now >= last && now-last < 60000) return;
+  for (const [key,text] of Object.entries(store.getProperties())) {
+    if (key.startsWith('once.') && (all || JSON.parse(text).expires<=now)) store.deleteProperty(key);
+  }
+  store.setProperty('sweep',String(now));
 }
 
 function revoke_() {
   const ui = SpreadsheetApp.getUi();
-  if (ui.alert('Thu hồi mọi mã chưa dùng?',ui.ButtonSet.YES_NO) === ui.Button.YES) clearGrants_(true);
+  if (ui.alert('Thu hồi mọi mã chưa dùng?',ui.ButtonSet.YES_NO) === ui.Button.YES) {
+    locked_(store=>sweep_(store,true));
+  }
 }
 
 function grant_(bookId,rows) {
-  if (!rows.length || rows.length > 60 || new Set(rows.map(r=>r.ref)).size !== rows.length) throw Error('refs');
+  if (!rows.length || rows.length > MAX_GRANT_ || new Set(rows.map(r=>r.ref)).size !== rows.length) throw Error('refs');
   const base = rows[0];
   if ((!base.dob && rows.length!==1) || rows.some(r=>r.name!==base.name || r.dob!==base.dob)) throw Error('identity');
   privateBook_(bookId);
   const code = Utilities.getUuid().replace(/-/g,'').toUpperCase();
   const key = key_(code,base.name,base.dob,base.group,base.number);
   const grant = {bookId, refs:rows.map(r=>r.ref), digest:digest_(rows), expires:Date.now()+30*60000};
-  clearGrants_(false);
-  locked_(store=>store.setProperty(key,JSON.stringify(grant)));
+  const payload = JSON.stringify(grant);
+  locked_(store=>{
+    sweep_(store,false);
+    store.setProperty(key,payload);
+  });
   return code;
 }
 
@@ -67,18 +108,19 @@ function issue_() {
     privateBook_(book.getId());
     const id = Object.keys(LAYOUTS_).find(k=>LAYOUTS_[k].sheet===book.getActiveSheet().getName());
     if (!id) throw Error('sheet');
-    const base = rowByRef_(book,id+'-'+book.getCurrentCell().getRow());
-    const candidates = base.dob ? Object.keys(LAYOUTS_).flatMap(k=>readRows_(book,k,null,base.name))
-      .filter(r=>r.name===base.name && r.dob===base.dob) : [base];
+    const [base] = rowsByRefs_(book,[id+'-'+book.getCurrentCell().getRow()]);
+    const candidates = candidates_(book,base);
     if (!candidates.some(r=>r.ref===base.ref && digest_(r)===digest_(base))) throw Error('changed');
     const mode = base.dob ? displayDate_(base.dob) : 'Tra theo nhóm và số giấy, chỉ một dòng';
-    const options = candidates.map(r=>[r.ref,r.record.detail.organization,r.record.title,'Số '+r.number].join(' · '));
+    const options = candidates.map(r=>[r.ref,r.record.detail.organization || 'Thiếu đơn vị',
+      r.record.title,r.record.endDate || r.record.date,r.record.type+' số '+r.number].filter(Boolean).join(' · '));
     const prompt = ui.prompt(base.record.detail.name+' · '+mode,
       options.join('\n')+'\n\nĐối chiếu người nhận và từng dòng với sổ cấp. Nhập mã dòng cách nhau bằng dấu cách. Chỉ nhập TẤT CẢ khi đã xác minh mọi dòng thuộc cùng người.',
       ui.ButtonSet.OK_CANCEL);
     if (prompt.getSelectedButton()!==ui.Button.OK) return;
     const text = clean_(prompt.getResponseText());
-    const selected = lower_(text)==='tất cả' ? candidates : text.split(' ').map(ref=>candidates.find(r=>r.ref===ref));
+    const choices = new Map(candidates.map(r=>[r.ref,r]));
+    const selected = lower_(text)==='tất cả' ? candidates : text.split(/[ ,;]+/).map(ref=>choices.get(ref));
     if (selected.some(r=>!r)) throw Error('refs');
     const code = grant_(book.getId(),selected);
     ui.alert('Mã tra cứu dùng một lần · '+selected.length+' hồ sơ',
@@ -103,11 +145,13 @@ function redeem(input) {
     const text = store.getProperty(key);
     if (!text) return null;
     const grant = JSON.parse(text);
-    if (!(grant.expires>Date.now())) return null;
+    if (!(grant.expires>Date.now()) || !Array.isArray(grant.refs) ||
+        !grant.refs.length || grant.refs.length>MAX_GRANT_) return null;
     privateBook_(grant.bookId);
     const book = SpreadsheetApp.openById(grant.bookId);
-    const rows = grant.refs.map(ref=>rowByRef_(book,ref));
-    if (digest_(rows)!==grant.digest || rows.some(r=>r.name!==lower_(name) ||
+    const rows = rowsByRefs_(book,grant.refs);
+    const normalized = lower_(name);
+    if (digest_(rows)!==grant.digest || rows.some(r=>r.name!==normalized ||
       (dob ? r.dob!==dob : r.dob || r.group!==group || r.number!==number_(number)))) return null;
     // Recheck under the lock so simultaneous requests cannot spend the same grant.
     return locked_(current=>{

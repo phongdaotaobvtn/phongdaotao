@@ -101,6 +101,15 @@ body:has(#results:not([hidden])) .sub{display:none}
 .count-line{min-height:26px;margin:10px 0;color:var(--muted);font-size:14px;font-weight:600}
 .count-line .link{min-height:26px}
 #records{display:grid;gap:12px}
+#more{margin:17px auto 0;padding:9px 20px;border:1px solid #c7dcec;border-radius:12px;background:#f4f9ff}
+#more:hover{background:#e5f2ff}
+#progress{text-align:center;font-size:14px;color:var(--muted);margin-top:12px}
+#submit[aria-busy=true] svg{display:none}
+#submit[aria-busy=true]::before{content:"";width:15px;height:15px;border-radius:50%;border:2px solid #ffffff65;border-top-color:white}
+@media (prefers-reduced-motion:no-preference){
+  #submit[aria-busy=true]::before{animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+}
 #records article{
   display:grid;grid-template-columns:64px minmax(0,1fr) 76px;gap:15px;align-items:center;
   padding:12px 13px;border-radius:15px;border:1px solid #d9e2e9;

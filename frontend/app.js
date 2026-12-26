@@ -39,6 +39,16 @@ function choose(serial) {
   message('error');
 }
 
+function searching(active) {
+  const submit = byId('submit');
+  submit.disabled = byId('serial').disabled = byId('personal').disabled = active;
+  submit.setAttribute('aria-busy',String(active));
+  submit.querySelector('span').textContent = active ? 'Đang tra cứu…' : 'Tra cứu';
+  for (const input of form.querySelectorAll('input')) input.readOnly = active;
+  byId('group').disabled = active;
+  message('progress',active ? 'Đang kiểm tra thông tin. Vui lòng giữ trang mở.' : '');
+}
+
 function retire() {
   generation++;
   clearTimeout(timer);
@@ -51,7 +61,8 @@ function retire() {
   byId('summary').textContent = byId('ticket').textContent = '';
   byId('results').hidden = byId('waiting').hidden = true;
   form.hidden = byId('home').hidden = false;
-  byId('submit').disabled = byId('check').disabled = false;
+  searching(false);
+  byId('check').disabled = false;
   message('pendingNotice');
   choose(false);
 }
@@ -102,6 +113,9 @@ function element(tag, text) {
 
 // Search only records that the server has released to the current session.
 let entries = [];
+let visible = [];
+let rendered = 0;
+const pageSize = 8;
 let state = 'all';
 let newestFirst = true;
 const tabs = document.querySelectorAll('[data-state]');
@@ -112,6 +126,10 @@ function clearRecords() {
   if (byId('recordDetail').open) byId('recordDetail').close();
   byId('detailBody').replaceChildren();
   entries = [];
+  visible = [];
+  rendered = 0;
+  byId('more').hidden = true;
+  byId('more').textContent = '';
   byId('records').replaceChildren();
   byId('visibleCount').textContent = '';
   for (const tab of tabs) tab.querySelector('span').textContent = '';
@@ -191,10 +209,17 @@ byId('recordDetail').addEventListener('close',() => {
   if (!byId('recordDetail').open) byId('detailBody').replaceChildren();
 });
 
-function recordCard(record) {
+function indexRecord(record) {
   const date = record.endDate || record.date;
   const key = date.split('/').reverse().join('');
   const status = !record.status ? 'unknown' : record.status === 'Hoàn tất' ? 'done' : 'pending';
+  return {
+    record, date, key, month:key.slice(0,6) || 'unknown', type:record.type, status,
+    text:fold([record.title,record.type,record.number,record.status,record.detail?.topic || ''].join(' '))
+  };
+}
+
+function recordCard({record,date,status}) {
   const card = document.createElement('article');
   const content = element('div','');
   const tags = element('div','');
@@ -226,35 +251,62 @@ function recordCard(record) {
   total.append(element('strong',value),element('span','tiết'));
   if (!record.periods) total.title = 'Chưa cập nhật số tiết';
   card.append(dateBlock(record,date),content,total);
-  return {
-    card, key, month:key.slice(0,6) || 'unknown', type:record.type, status,
-    text:fold([record.title,record.type,record.number,record.status].join(' '))
-  };
+  return card;
 }
+
+function appendPage(focusFirst=false) {
+  const start = rendered;
+  const fragment = document.createDocumentFragment();
+  const end = Math.min(start+pageSize,visible.length);
+  for (; rendered<end; rendered++) {
+    const item = visible[rendered];
+    if (!item.card) item.card = recordCard(item);
+    fragment.append(item.card);
+  }
+  byId('records').append(fragment);
+  const remaining = visible.length-rendered;
+  byId('more').hidden = !remaining;
+  byId('more').textContent = remaining ? 'Xem thêm ' + Math.min(pageSize,remaining) + ' hồ sơ' : '';
+  byId('visibleCount').textContent = 'Hiển thị ' + rendered + (remaining ? ' / ' + visible.length : '') + ' hồ sơ';
+  if (focusFirst && start<end) visible[start].card.querySelector('button').focus();
+}
+
+byId('more').addEventListener('click',()=>{
+  if (!expires || Date.now()>=expires) return retire();
+  appendPage(true);
+});
 
 function filterRecords() {
   const words = fold(byId('query').value).split(' ');
   const month = byId('month').value;
   const type = byId('type').value;
-  const filtered = entries.filter(item => (!month || month === item.month) &&
-    (!type || type === item.type) && words.every(word => item.text.includes(word)));
+  const counts = {all:0,done:0,pending:0,unknown:0};
+  visible = [];
+  for (const item of entries) {
+    if ((month && month !== item.month) || (type && type !== item.type) ||
+        !words.every(word=>item.text.includes(word))) continue;
+    counts.all++;
+    counts[item.status]++;
+    if (state==='all' || state===item.status) visible.push(item);
+  }
   for (const tab of tabs) {
     const group = tab.dataset.state;
-    const count = group === 'all' ? filtered.length : filtered.filter(item => item.status === group).length;
-    tab.querySelector('span').textContent = count;
+    tab.querySelector('span').textContent = counts[group];
     tab.setAttribute('aria-pressed', String(group === state));
-    tab.hidden = group !== 'all' && !entries.some(item => item.status === group);
   }
-  const visible = filtered.filter(item => state === 'all' || state === item.status);
-  visible.sort((a,b) => {
-    if (!a.key || !b.key) return Number(!a.key) - Number(!b.key);
-    return newestFirst ? b.key.localeCompare(a.key) : a.key.localeCompare(b.key);
-  });
-  byId('records').replaceChildren(...visible.map(item => item.card));
+  rendered = 0;
+  byId('records').replaceChildren();
+  appendPage();
   byId('sort').querySelector('span').textContent = newestFirst ? 'Mới → cũ' : 'Cũ → mới';
   byId('noMatch').hidden = visible.length !== 0;
   byId('reset').hidden = !(words[0] || month || type || state !== 'all');
-  byId('visibleCount').textContent = 'Hiển thị ' + visible.length + ' hồ sơ';
+}
+
+function sortEntries() {
+  entries.sort((a,b) => {
+    if (!a.key || !b.key) return Number(!a.key) - Number(!b.key);
+    return newestFirst ? b.key.localeCompare(a.key) : a.key.localeCompare(b.key);
+  });
 }
 
 function display(records) {
@@ -266,7 +318,10 @@ function display(records) {
   }
   byId('home').hidden = true;
   byId('results').hidden = false;
-  entries = records.map(recordCard);
+  entries = records.map(indexRecord);
+  sortEntries();
+  const states = new Set(entries.map(item=>item.status));
+  for (const tab of tabs) tab.hidden = tab.dataset.state!=='all' && !states.has(tab.dataset.state);
   const months = new Set(entries.map(item => item.month));
   const unknown = months.delete('unknown');
   for (const month of [...months].sort().reverse()) {
@@ -299,6 +354,7 @@ tabs.forEach(tab => tab.addEventListener('click',() => {
 }));
 byId('sort').addEventListener('click',() => {
   newestFirst = !newestFirst;
+  sortEntries();
   filterRecords();
 });
 byId('reset').addEventListener('click',() => {
@@ -320,9 +376,22 @@ async function send(path, data) {
 }
 
 function problem(error) {
+  if (error.message === 'timeout') return 'Dịch vụ chưa phản hồi. Mã có thể đã được dùng. Vui lòng liên hệ Phòng Đào tạo nếu cần cấp lại.';
   if (error.message === 'limit') return 'Bạn thao tác quá nhanh. Vui lòng thử lại sau một phút.';
   if (error.message === 'denied') return 'Không thể xác minh yêu cầu. Vui lòng kiểm tra lại hoặc liên hệ Phòng Đào tạo.';
   return 'Không thể kết nối dịch vụ tra cứu. Vui lòng thử lại sau.';
+}
+
+async function redeemCode(data) {
+  let timeout;
+  try {
+    return await new Promise((resolve,reject) => {
+      timeout = setTimeout(()=>reject(new Error('timeout')),60000);
+      google.script.run.withSuccessHandler(resolve).withFailureHandler(()=>reject(new Error())).redeem(data);
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function check() {
@@ -376,15 +445,13 @@ form.addEventListener('submit',async event => {
     }
   }
   const current = generation;
-  byId('submit').disabled = true;
+  searching(true);
   try {
     if (drive) {
-      const code = byId('code').value.trim().toUpperCase();
+      const code = byId('code').value.replace(/[\s-]/g,'').toUpperCase();
       byId('code').value = '';
       if (!/^[A-F0-9]{32}$/.test(code)) throw new Error('denied');
-      const response = await new Promise((resolve,reject) => {
-        google.script.run.withSuccessHandler(resolve).withFailureHandler(() => reject(new Error())).redeem({...data,code});
-      });
+      const response = await redeemCode({...data,code});
       if (current !== generation) return;
       if (!response?.records?.length) throw new Error('denied');
       display(response.records);
@@ -404,7 +471,7 @@ form.addEventListener('submit',async event => {
   } catch (error) {
     if (current === generation) message('error',problem(error));
   } finally {
-    byId('submit').disabled = false;
+    if (current === generation) searching(false);
   }
 });
 

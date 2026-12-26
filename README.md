@@ -18,6 +18,20 @@ Trang cho học viên và giảng viên xem các khóa đã tham gia, số giấ
 
 Khi cập nhật mã, sao chép lại gói mới, lưu và chọn **Triển khai → Quản lý các tùy chọn triển khai → Chỉnh sửa → Phiên bản mới** để giữ URL. Tắt bản triển khai cũ không sử dụng. Xóa biến trên GitHub chỉ gỡ nút mở, ứng dụng Google đã triển khai vẫn hoạt động cho đến khi quản trị viên tắt.
 
+### Tối ưu tốc độ và kiểm tra tại chỗ
+
+Giữ nguyên cách cài thông thường để chạy với `SpreadsheetApp`. Nếu có thể bật [dịch vụ Google Sheets nâng cao](https://developers.google.com/apps-script/advanced/sheets), mở **Apps Script → Dịch vụ → + → Google Sheets API**, chọn **v4**, giữ mã nhận dạng **Sheets** rồi bấm **Thêm**. Nếu dự án dùng Google Cloud riêng, hãy bật Google Sheets API trong dự án đó. Cấp quyền bằng tài khoản quản trị khi Google yêu cầu. Không cần API key trong GitHub.
+
+1. Chọn một ô trên dòng đã đối chiếu có ngày sinh đầy đủ. Mở **CME → Kiểm tra cấu hình và tốc độ đọc**. Báo cáo hiển thị chế độ đọc, kết quả kiểm tra tiêu đề, số dòng ứng viên và thời gian tính bằng mili giây. Thao tác này không cấp mã. Đo trên cùng một dòng vài lần để so sánh hai chế độ.
+2. Khi bật dịch vụ nâng cao, báo cáo phải hiện **Sheets API · batchGet**. Nếu dịch vụ đã bật nhưng thiếu quyền hoặc hết hạn mức, hệ thống dừng thao tác. Để quay lại chế độ mặc định, gỡ dịch vụ Sheets trong Apps Script, kiểm tra lại rồi cập nhật bản triển khai.
+3. Sau khi cập nhật mã hoặc dịch vụ, triển khai **Phiên bản mới** trên URL cũ. Kiểm tra lại bằng hồ sơ mẫu trước khi cấp mã thật. Nếu đổi cách lưu ngày hoặc sửa bảng, thu hồi các mã đang chờ và cấp lại sau khi đối chiếu.
+
+Mỗi lượt cấp mã đọc cột tên theo từng khối tối đa 5.000 dòng. Hệ thống đọc chi tiết ở các dòng trùng tên, kiểm tra lại họ tên và ngày sinh, rồi mới đưa vào danh sách để cán bộ duyệt. Khi tra bằng mã, chỉ đọc tiêu đề và các dòng được duyệt. Các dòng liền nhau được đọc chung. Chế độ nâng cao gom tối đa 12 vùng trong một [yêu cầu batchGet](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/batchGet). Giới hạn 50.000 dòng dữ liệu trên mỗi trang. Nếu vượt giới hạn, việc dò theo ngày sinh sẽ dừng để tránh duyệt thiếu hồ sơ.
+
+Khi thử bằng 5.303 dòng giả trên 6 trang, trong đó có 6 dòng cùng tên, bước tìm ứng viên đọc 6.271 lượt ô theo chế độ mặc định và 5.787 lượt ô với Sheets API. Cách đọc cũ tương ứng 379.046 lượt ô, tính cả lần đọc công thức. Đây là số liệu mô phỏng về lượng dữ liệu, thời gian thực phụ thuộc bảng và dịch vụ Google.
+
+Trình duyệt nhận toàn bộ hồ sơ đã duyệt trong một lượt. Danh sách dựng 8 thẻ đầu, nút **Xem thêm** dựng tối đa 8 thẻ tiếp theo. Tìm kiếm và bộ lọc áp dụng cho cả những thẻ chưa hiện. Mở chi tiết không gửi thêm yêu cầu. Không lưu hồ sơ trong bộ nhớ đệm dùng chung hay bộ nhớ lâu dài của trình duyệt.
+
 ### Cấp quyền xem
 
 - Cán bộ xác minh người nhận bằng hồ sơ đăng ký tin cậy. Chọn một dòng của người đó rồi dùng menu **CME**. Hệ thống tìm tên đầy đủ có dấu và ngày sinh trên cả sáu trang. Danh sách đối chiếu chỉ hiện trong bảng của cán bộ. Không xem họ tên và ngày sinh là bằng chứng danh tính.

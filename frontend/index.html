@@ -75,7 +75,8 @@
         <div class="field"><svg><use href="#i-lock"/></svg><input id="code" type="password" autocomplete="off" required maxlength="40" placeholder="Dán mã do Phòng Đào tạo cấp" spellcheck="false"></div>
       </fieldset>
       <p id="error" class="error" role="alert" hidden></p>
-      <button type="submit" class="primary" id="submit" disabled><svg><use href="#i-search"/></svg>Tra cứu</button>
+      <button type="submit" class="primary" id="submit" disabled><svg><use href="#i-search"/></svg><span>Tra cứu</span></button>
+      <p id="progress" role="status" hidden></p>
       <button type="button" class="link alternative" id="serial">Tra bằng số GCN hoặc chứng chỉ</button>
       <button type="button" class="link alternative" id="personal" hidden>Tra bằng ngày sinh</button>
       <noscript>Vui lòng bật JavaScript để tra cứu.</noscript>
@@ -113,7 +114,7 @@
     <div id="filter">
       <div class="field">
         <svg><use href="#i-search"/></svg>
-        <input type="search" aria-label="Lọc hồ sơ theo tên khóa học hoặc số giấy" id="query" placeholder="Tìm theo tên khóa học hoặc số giấy…" autocomplete="off" spellcheck="false">
+        <input type="search" aria-label="Lọc hồ sơ theo tên khóa, chủ đề hoặc số giấy" id="query" placeholder="Tìm theo tên khóa, chủ đề, số giấy…" autocomplete="off" spellcheck="false">
       </div>
       <div id="states" role="group" aria-label="Tình trạng cấp">
         <button data-state="all" aria-pressed="true">Tất cả <span></span></button>
@@ -138,6 +139,7 @@
       </div>
     </div>
     <div id="records"></div>
+    <button id="more" class="link" type="button" aria-controls="records" hidden></button>
     <p id="noMatch" hidden>Không có hồ sơ phù hợp. Hãy thử từ khóa khác hoặc xóa bộ lọc.</p>
     <p class="explain">Chọn hồ sơ để xem chi tiết. Thẻ ngày hiển thị ngày kết thúc khóa học hoặc ngày cấp nếu thiếu ngày kết thúc.</p>
     <p class="note"><svg><use href="#i-lock"/></svg>Kết quả tự đóng sau 5 phút.</p>
