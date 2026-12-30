@@ -1,6 +1,7 @@
 """Package a single paste-ready Apps Script file on the GitHub runner. No data access."""
 import base64
 import json
+import re
 
 from scripts.build_pages import OUTPUT, ROOT
 from server.workbook import LAYOUTS, STATUSES
@@ -11,6 +12,9 @@ def bundle():
     page = (frontend / "index.html").read_text(encoding="utf-8")
     css = (frontend / "style.css").read_text(encoding="utf-8")
     js = (frontend / "app.js").read_text(encoding="utf-8")
+    # The demo fixtures and handlers never run in either Google deployment mode.
+    js = re.sub(r"// demo:start.*?// demo:end", "", js, flags=re.S)
+    page = re.sub(r'<section id="demo" hidden>.*?</section>', '<section id="demo" hidden></section>', page, flags=re.S)
     logo = base64.b64encode((frontend / "logo-bvtn.png").read_bytes()).decode("ascii")
     # HtmlService ignores meta tags in the file, and inline scripts cannot use defer.
     page = page.replace('<link rel="icon" href="logo-bvtn.png" type="image/png">', "")
@@ -29,7 +33,7 @@ def bundle():
         "const LAYOUTS_ = " + json.dumps(layouts, ensure_ascii=False) + ";",
         "const STATUSES_ = " + json.dumps(STATUSES, ensure_ascii=False) + ";",
         *(file.read_text(encoding="utf-8") for file in files),
-        "function portalHtml_(direct) { const page = " + json.dumps(page) + ";\n"
+        "function portalHtml_(direct) { const page = " + json.dumps(page, ensure_ascii=False) + ";\n"
         """  return direct ? page.replace("const mode = 'apps';", "const mode = 'direct';") : page; }\n""",
     ])
 

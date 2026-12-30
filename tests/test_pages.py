@@ -55,6 +55,9 @@ class PublicFiles(unittest.TestCase):
         self.assertIn(f'data-url="{url}"', page["index.html"])
         self.assertIn('rel="preconnect" href="https://script.google.com"', page["index.html"])
         self.assertIn('Đang tải trang tra cứu…', page["index.html"])
+        self.assertNotIn('<symbol ', page["index.html"])
+        self.assertNotIn('#detailBody', page["index.html"])
+        self.assertLess(len(page["index.html"].encode()), 14000)
         self.assertNotIn('<script src=', page["index.html"])
         self.assertNotIn('rel="stylesheet"', page["index.html"])
         for tag in ('script', 'style'):
@@ -74,6 +77,7 @@ class PublicFiles(unittest.TestCase):
         self.assertIn("const mode = 'apps'", bundle)
         self.assertIn("function portalHtml_(direct)", bundle)
         self.assertNotIn("/spreadsheets/d/", bundle)
+        self.assertNotIn("Nguyễn Minh An", bundle)
 
     def test_production_uses_configured_public_app_only(self):
         app = (build_pages.ROOT / "deploy" / "webapp.txt").read_text().strip()

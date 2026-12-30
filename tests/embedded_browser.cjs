@@ -20,6 +20,8 @@ assert.equal(render('invalid').mode,undefined);
 assert.equal(render('a'.repeat(31)).mode,undefined);
 assert.equal(render('a'.repeat(32)+'X').mode,undefined);
 assert(!render().html.includes('data-portal='));
+assert(render().html.includes('data:image/png;base64,'));
+assert(!render('b'.repeat(32)).html.includes('data:image/png;base64,'));
 assert(render('a'.repeat(32)).html.includes('<main hidden inert data-portal='));
 assert.equal(render('a'.repeat(32)).mode,1);
 
@@ -64,6 +66,7 @@ async function run(browser,origin,block=false) {
     assert(app);
     if (origin===url) {
       await portal.waitFor();
+      await app.waitForFunction(()=>document.querySelector('header img').naturalWidth>0);
       assert(await page.isHidden('#opening'));
       assert.equal(await app.textContent('#notice'),'Kết quả tự đóng sau 5 phút.');
       assert(await app.isVisible('#name') && await app.isVisible('#dob'));

@@ -89,6 +89,9 @@ def launch_page(url):
     # Browsers normalize CRLF before verifying inline CSP hashes.
     script = bridge.read_text(encoding="utf-8")
     style = files.pop("style.css").decode().replace("\r\n", "\n")
+    # Only the Google frame renders dialogs, filters, result cards and icons.
+    style = re.sub(r"/\* lookup only \*/.*?/\* end lookup \*/", "", style, flags=re.S)
+    page = re.sub(r'<svg class="symbols".*?</svg>', "", page, flags=re.S)
     if "</script" in script.lower() or "</style" in style.lower():
         raise SystemExit("Nội dung giao diện không hợp lệ.")
     page = page.replace('<meta name="demo" content="static">', '')

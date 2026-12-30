@@ -22,6 +22,10 @@ Khi cập nhật mã, sao chép lại gói mới, lưu và chọn **Triển khai
 
 ### Tối ưu tốc độ và kiểm tra tại chỗ
 
+Khi tra cứu không cần mã, lần đầu hệ thống đọc cột họ tên của sáu trang và lưu tạm các nhóm vị trí dòng trong [bộ nhớ đệm Apps Script](https://developers.google.com/apps-script/reference/cache/cache) tối đa 3 phút. Các nhóm chỉ chứa mã trang và số dòng. Hệ thống dùng [thời điểm cập nhật tệp](https://developers.google.com/apps-script/reference/drive/file#getLastUpdated()) để nhận biết phiên bản bảng. Khi phiên bản thay đổi hoặc bộ nhớ đệm bị xóa, lượt tra cứu sau sẽ quét lại. Nếu Google báo cập nhật chậm, dòng mới có thể chưa xuất hiện ngay.
+
+Các lượt tra cứu vẫn kiểm tra quyền riêng tư của tệp, giới hạn tần suất, đọc lại tiêu đề và dữ liệu gốc của các dòng ứng viên, rồi so khớp đầy đủ họ tên có dấu và ngày sinh. Hai tên khác nhau có thể thuộc cùng nhóm vị trí. Vị trí dòng không quyết định quyền xem. Khi thử với 5.303 dòng giả và 6 dòng cùng tên, lượt tra đã có chỉ mục đọc 824 lượt ô bằng SpreadsheetApp hoặc 412 lượt ô bằng Sheets API.
+
 Giữ nguyên cách cài thông thường để chạy với `SpreadsheetApp`. Nếu có thể bật [dịch vụ Google Sheets nâng cao](https://developers.google.com/apps-script/advanced/sheets), mở **Apps Script → Dịch vụ → + → Google Sheets API**, chọn **v4**, giữ mã nhận dạng **Sheets** rồi bấm **Thêm**. Nếu dự án dùng Google Cloud riêng, hãy bật Google Sheets API trong dự án đó. Cấp quyền bằng tài khoản quản trị khi Google yêu cầu. Không cần API key trong GitHub.
 
 1. Chọn một ô trên dòng đã đối chiếu có ngày sinh đầy đủ. Mở **CME → Kiểm tra cấu hình và tốc độ đọc**. Báo cáo hiển thị chế độ đọc, kết quả kiểm tra tiêu đề, số dòng ứng viên và thời gian tính bằng mili giây. Thao tác này không cấp mã. Đo trên cùng một dòng vài lần để so sánh hai chế độ.

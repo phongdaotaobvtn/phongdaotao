@@ -6,6 +6,7 @@ const direct = mode === 'direct';
 const drive = mode === 'apps' || direct;
 const demo = mode === 'static' || mode === 'true';
 const form = byId('search');
+// demo:start
 const samples = [
   {name: 'Nguyễn Minh An', dob: '1990-04-03', group: 'conference', number: '0123'},
   {name: 'Nguyễn Minh An', dob: '1992-09-18', group: 'diploma', number: '0168'}
@@ -19,6 +20,7 @@ const otherExample = [
   {type:'Chứng chỉ', title:'Thực hành kiểm soát nhiễm khuẩn', number:'0168',
     date:'21/09/2026', hours:'24 giờ', status:'Hoàn tất', periods:'24 tiết', endDate:'20/09/2026'}
 ];
+// demo:end
 let grant = null;
 let timer;
 let generation = 0;
@@ -426,6 +428,7 @@ form.addEventListener('submit',async event => {
     if (byId('error').hidden) message('error','Hãy kiểm tra các trường đã nhập.');
     return;
   }
+  // demo:start
   if (demo) {
     const norm = value => value.normalize('NFC').toLowerCase().replace(/\s+/g,' ');
     const match = samples.findIndex(person => Object.keys(data).every(k =>
@@ -447,6 +450,7 @@ form.addEventListener('submit',async event => {
       return;
     }
   }
+  // demo:end
   const current = generation;
   searching(true);
   try {
@@ -512,6 +516,7 @@ if (direct) {
   byId('realGuide').textContent = 'Nhận mã riêng từ Phòng Đào tạo sau khi xác minh danh tính. Dán mã, rồi chọn Tra cứu. Nếu mã đã dùng hoặc hết hạn, hãy liên hệ Phòng Đào tạo.';
   byId('policy').textContent = 'Hệ thống kiểm tra thông tin và mã một lần trên máy chủ Google. Chỉ hồ sơ đã duyệt cho mã đó mới hiển thị.';
 }
+// demo:start
 if (demo) {
   byId('demo').hidden = byId('demoGuide').hidden = false;
   byId('realGuide').hidden = true;
@@ -528,6 +533,7 @@ if (demo) {
     });
   });
 }
+// demo:end
 function connectPortal(main) {
   const channel = main.dataset.portal;
   if (!channel) {

@@ -70,6 +70,7 @@ h2 + p{margin-top:10px}
 .samples button:hover{color:white;background:var(--blue)}
 footer{margin-top:27px;padding:13px 1px 0;color:var(--muted);border-top:1px solid #d3e0ec;font-size:13px}
 footer .link{font-weight:400;color:inherit;font-size:inherit}
+/* lookup only */
 dialog{color:var(--ink);width:min(520px,92vw);max-height:90svh}
 dialog::backdrop{background:#0e315895}
 dialog .close{position:absolute;right:14px;top:15px;width:36px;border-radius:50%;background:#eef5fc}
@@ -138,6 +139,7 @@ h3{font-size:17px;font-weight:650;color:#1c2b3b;letter-spacing:-.17px;line-heigh
 .explain{margin:22px 0 0;color:var(--muted);font-size:13px;text-align:center}
 #results .note{margin-top:11px}
 #noMatch{text-align:center;padding:18px 0;color:var(--muted)}
+/* end lookup */
 @media(max-width:750px){
   main{padding:22px 0 26px}
   header{gap:17px;padding:24px 20px;border-radius:18px}
@@ -176,6 +178,7 @@ h3{font-size:17px;font-weight:650;color:#1c2b3b;letter-spacing:-.17px;line-heigh
   .note{font-size:12px;margin-top:15px}
   footer{margin-top:20px;padding-top:12px;flex-direction:column;gap:0;font-size:12px}
   footer .link{font-size:12px}
+  /* lookup only */
   body:has(#results:not([hidden])) header{padding:14px;gap:13px}
   body:has(#results:not([hidden])) header img{width:55px;height:55px}
   body:has(#results:not([hidden])) h1{font-size:clamp(16px,4.8vw,21px)}
@@ -207,6 +210,7 @@ h3{font-size:17px;font-weight:650;color:#1c2b3b;letter-spacing:-.17px;line-heigh
   #filter > .field > svg{left:10px}
   .summary{display:block;font-size:15px;margin:8px 0 14px}
   #sampleResult{display:block;margin-top:4px}
+  /* end lookup */
 }
 @media(max-width:360px){
   header img{width:53px;height:53px}
@@ -217,6 +221,7 @@ h3{font-size:17px;font-weight:650;color:#1c2b3b;letter-spacing:-.17px;line-heigh
   .note svg{display:none}
   .samples button{padding-inline:10px}
 }
+/* lookup only */
 @media(max-width:375px){
   #resultTitle{font-size:16px}
   #results .link svg{display:none}
@@ -245,3 +250,4 @@ h3{font-size:17px;font-weight:650;color:#1c2b3b;letter-spacing:-.17px;line-heigh
   #recordDetail{padding:17px}
   .info span.open-detail{margin-top:3px}
 }
+/* end lookup */

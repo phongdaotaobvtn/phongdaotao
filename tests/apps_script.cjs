@@ -27,7 +27,8 @@ function setup(advanced=false) {
       computeDigest:(_,s)=>crypto.createHash('sha256').update(s).digest(),
       base64EncodeWebSafe:bytes=>bytes.toString('base64url')
     },
-    DriveApp:{Access:{PRIVATE:1},getFileById:()=>({isTrashed:()=>false,getSharingAccess:()=>state.shared?0:1})},
+    DriveApp:{Access:{PRIVATE:1},getFileById:()=>({isTrashed:()=>false,getSharingAccess:()=>state.shared?0:1,
+      getLastUpdated:()=>new Date(state.version||1)})},
     PropertiesService:{getScriptProperties:()=>properties},
     LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
     SpreadsheetApp:{
@@ -53,7 +54,12 @@ function setup(advanced=false) {
   const api = vm.runInNewContext(source +
     '\n({layouts:LAYOUTS_,column_,rowsByRefs_,candidates_,grant_,birth_,redeem,issue_,diagnose_,sweep_,portalHtml_,enableDirect_,disableDirect_})',services);
   const cache = new Map();
-  state.cache = {get:key=>cache.get(key),put:(key,value)=>cache.set(key,value)};
+  state.entries=cache;
+  state.cache = {get:key=>cache.get(key),put:(key,value)=>cache.set(key,value),
+    putAll:(entries,seconds)=>{
+      state.ttl=seconds;
+      for(const [key,value] of Object.entries(entries)) cache.set(key,value);
+    }};
   const rows = {};
   for (const [id,l] of Object.entries(api.layouts)) {
     const header=[], values=[];
@@ -166,6 +172,52 @@ test('expired, revoked, publicly shared and changed workbooks fail closed',()=>{
 
 for (const advanced of [false,true]) {
   const mode=advanced?'batchGet':'SpreadsheetApp';
+  test(mode+' warm lookup verifies live rows, never stores identities and rebuilds on edits',()=>{
+    const {api,state}=setup(advanced);
+    state.ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};
+    api.enableDirect_();
+    const l=api.layouts[3], sheet=state.fields.get(l.sheet);
+    const other=[];
+    other[api.column_(l.name)]='Người khác';
+    for(let i=6;i<=5302;i++) sheet.table.set(i,other);
+    assert.equal(api.redeem(person).records.length,4);
+    assert.equal(state.ttl,180);
+    const index=[...state.entries].filter(([k])=>k.startsWith('rows.'));
+    assert.equal(index.length,4);
+    assert.doesNotMatch(JSON.stringify(index),/1990-|Học Viên|Người khác|synthetic-private-id|Khoá học|Đơn vị/i);
+    state.reads.length=0;
+    sheet.values[api.column_(l.organization)]='Mới cập nhật';
+    const warm=api.redeem(person);
+    assert.equal(warm.records[0].detail.organization,'Mới cập nhật');
+    assert.equal(warm.records.length,4);
+    assert(!state.reads.some(r=>r.width===1));
+    const warmCells=state.reads.reduce((sum,r)=>sum+r.count*r.width,0);
+    console.log(mode,{warmCells});
+    assert(warmCells<1000);
+    sheet.values[api.column_(l.name)]='Đã thay tên';
+    assert.equal(api.redeem(person).records.length,3);
+    state.version=2;
+    sheet.table.set(5303,{...sheet.values,[api.column_(l.name)]:'Học Viên Mẫu'});
+    assert.equal(api.redeem(person).records.length,4);
+    assert(state.reads.some(r=>r.width===1));
+    sheet.header[api.column_(l.name)]='Sai tiêu đề';
+    assert.equal(api.redeem(person),null);
+  });
+  test(mode+' cache miss, unavailable cache and a cached negative keep the same search rules',()=>{
+    const {api,state}=setup(advanced);
+    state.ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};
+    api.enableDirect_();
+    const absent={...person,name:'Họ tên không có'};
+    assert.equal(api.redeem(absent),null);
+    state.reads.length=0;
+    assert.equal(api.redeem(absent),null);
+    assert.equal(state.reads.length,0);
+    for(const key of state.entries.keys()) if(key.startsWith('rows.')) state.entries.delete(key);
+    state.cache.putAll=()=>{throw Error('cache full');};
+    assert.equal(api.redeem(person).records.length,4);
+    assert(state.reads.some(r=>r.width===1));
+    assert.equal(api.redeem({...person,dob:'1990-04-04'}).records.length,1);
+  });
   test(mode+' direct search stays enabled until explicitly disabled, exact name and birth only',()=>{
     const {api,state}=setup(advanced);
     state.ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};

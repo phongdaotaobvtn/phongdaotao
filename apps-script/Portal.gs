@@ -19,6 +19,9 @@ function doGet(event) {
     // Keep the form inert until the top-level Pages site confirms this frame.
     if (!html.includes('<main>') || !html.includes('function connectPortal(')) throw Error('portal');
     html = html.replace('<main>', '<main hidden inert data-portal="'+channel+'">');
+    // Pages already loads the hospital logo while Google starts. Keep /exec self-contained.
+    html = html.replace(/src="data:image\/png;base64,[^"]+"/,
+      'referrerpolicy="no-referrer" src="https://phongdaotaobvtn.github.io/phongdaotao/logo-bvtn.png"');
   }
   const output = HtmlService.createHtmlOutput(html)
     .setTitle('Tra cứu hồ sơ CME · Bệnh viện Thống Nhất')
@@ -67,8 +70,8 @@ function directSearch_(input,bookId,store) {
       !name.trim() || name.length>120 || typeof dob!=='string' ||
       !/^\d{4}-\d{2}-\d{2}$/.test(dob) || date_(dob)!==dob) return null;
   if (!allowSearch_()) return {limited:true};
-  privateBook_(bookId);
-  const rows = candidates_(SpreadsheetApp.openById(bookId),{name:lower_(name),dob});
+  const file = privateBook_(bookId);
+  const rows = directCandidates_(file,bookId,{name:lower_(name),dob});
   if (!rows.length || rows.length>MAX_GRANT_) return null;
   // Revocation must also stop a search that was already scanning the worksheets.
   if (store.getProperty('direct.book')!==bookId) return null;
@@ -78,6 +81,7 @@ function directSearch_(input,bookId,store) {
 function privateBook_(id) {
   const file = DriveApp.getFileById(id);
   if (file.isTrashed() || file.getSharingAccess() !== DriveApp.Access.PRIVATE) throw Error('permissions');
+  return file;
 }
 
 // Run only from the spreadsheet menu. No personal values, codes or source URLs in reports.

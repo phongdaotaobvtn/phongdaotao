@@ -103,7 +103,7 @@ const MAX_GRANT_ = 60;
 
 function readRanges_(book, ranges, visit) {
   const advanced = typeof Sheets !== 'undefined';
-  const tz = advanced ? null : book.getSpreadsheetTimeZone();
+  let tz;
   const sheets = new Map();
   for (let start=0; start<ranges.length; start+=RANGE_BATCH_) {
     const batch = ranges.slice(start,start+RANGE_BATCH_);
@@ -135,7 +135,9 @@ function readRanges_(book, ranges, visit) {
       const formulas = names ? null : range.getFormulas();
       values.forEach((row,i) => visit(spec,first+i,names ? row : row.map((value,j) => {
         if (formulas[i][j]) return '';
-        return value instanceof Date ? Utilities.formatDate(value,tz,'yyyy-MM-dd') : value;
+        if (!(value instanceof Date)) return value;
+        if (!tz) tz = book.getSpreadsheetTimeZone();
+        return Utilities.formatDate(value,tz,'yyyy-MM-dd');
       })));
     }
   }
@@ -177,7 +179,49 @@ function rowsByRefs_(book,refs,scan=false) {
   return refs.map(ref=>found.get(ref));
 }
 
-function candidates_(book,base) {
+// Coarse buckets route lookups to rows. Never use a bucket as proof of identity.
+// Keep only row references in the script cache, never names, dates or results.
+function nameBucket_(name) {
+  let n = 0;
+  for (let i=0; i<name.length; i++) n = (Math.imul(n,31)+name.charCodeAt(i)) | 0;
+  return (n ^ (n >>> 16)) & 65535;
+}
+
+function directCandidates_(file,bookId,base) {
+  let cache, prefix, shards;
+  try {
+    const version = file.getLastUpdated().getTime();
+    if (!Number.isFinite(version)) throw Error('version');
+    cache = CacheService.getScriptCache();
+    prefix = 'rows.v1.'+digest_([bookId,version])+'.';
+    const bucket = nameBucket_(base.name);
+    const saved = cache.get(prefix+(bucket%4));
+    if (saved) {
+      const refs = JSON.parse(saved)[bucket] || [];
+      if (!refs.length) return [];
+      // Read headers and current cells, including after a row was edited or moved.
+      const rows = rowsByRefs_(SpreadsheetApp.openById(bookId),refs);
+      return rows.filter(row=>row.name===base.name && row.dob===base.dob);
+    }
+    shards = [{},{},{},{}];
+  } catch (_) {
+    // Missing or outdated references fall through to the normal live scan.
+  }
+  const rows = candidates_(SpreadsheetApp.openById(bookId),base,shards);
+  if (shards) {
+    try {
+      const entries = {};
+      shards.forEach((part,i)=>{
+        const text = JSON.stringify(part);
+        if (text.length<95000) entries[prefix+i] = text;
+      });
+      cache.putAll(entries,180);
+    } catch (_) { /* Cache availability must not affect live results. */ }
+  }
+  return rows;
+}
+
+function candidates_(book,base,shards) {
   if (!base.dob) return [base];
   const ids = Object.keys(LAYOUTS_);
   const ranges = headers_(ids), refs = [];
@@ -191,7 +235,15 @@ function candidates_(book,base) {
   let headers = 0;
   readRanges_(book,ranges,({id,header},index,row)=>{
     if (header) { checkHeader_(LAYOUTS_[id],row); headers++; return; }
-    if (lower_(row[0])===base.name) refs.push(id+'-'+index);
+    const name = lower_(row[0]);
+    if (!name) return;
+    const ref = id+'-'+index;
+    if (shards) {
+      const bucket = nameBucket_(name), part = shards[bucket%shards.length];
+      if (!part[bucket]) part[bucket] = [];
+      part[bucket].push(ref);
+    }
+    if (name===base.name) refs.push(ref);
   });
   if (headers!==ids.length) throw Error('header');
   return rowsByRefs_(book,refs,true).filter(row=>row.name===base.name && row.dob===base.dob);
