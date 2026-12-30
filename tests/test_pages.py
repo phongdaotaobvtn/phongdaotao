@@ -51,9 +51,16 @@ class PublicFiles(unittest.TestCase):
         demo = self.build("")
         self.assertIn("recordDetail", demo["index.html"])
         page = self.build("", url)
-        self.assertEqual(set(page), {"index.html", "style.css", "logo-bvtn.png", "portal.js"})
+        self.assertEqual(set(page), {"index.html", "logo-bvtn.png"})
         self.assertIn(f'data-url="{url}"', page["index.html"])
-        self.assertIn('src="portal.js"', page["index.html"])
+        self.assertIn('rel="preconnect" href="https://script.google.com"', page["index.html"])
+        self.assertIn('Đang tải trang tra cứu…', page["index.html"])
+        self.assertNotIn('<script src=', page["index.html"])
+        self.assertNotIn('rel="stylesheet"', page["index.html"])
+        for tag in ('script', 'style'):
+            content = page["index.html"].split(f'<{tag}>')[1].split(f'</{tag}>')[0]
+            self.assertIn(f"{tag}-src '{build_pages.csp_hash(content)}'", page["index.html"])
+        self.assertNotIn("unsafe-inline", page["index.html"])
         self.assertIn('frame-src https://script.google.com', page["index.html"])
         for marker in ("<input", "Nguyễn Minh An", "<form", "drive.google.com", "Mở trang tra cứu"):
             self.assertNotIn(marker, page["index.html"])
@@ -71,7 +78,7 @@ class PublicFiles(unittest.TestCase):
     def test_production_uses_configured_public_app_only(self):
         app = (build_pages.ROOT / "deploy" / "webapp.txt").read_text().strip()
         page = self.build("", production=True)
-        self.assertEqual(set(page), {"index.html", "logo-bvtn.png", "style.css", "portal.js"})
+        self.assertEqual(set(page), {"index.html", "logo-bvtn.png"})
         html = page["index.html"]
         self.assertEqual(html.count(f'data-url="{app}"'), 1)
         for marker in ("<form", "docs.google.com", "drive.google.com", 'name="demo"', 'src="app.js"'):

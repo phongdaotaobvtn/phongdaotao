@@ -36,6 +36,10 @@ def demo_files():
     return files
 
 
+def csp_hash(text):
+    return "sha256-" + base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
+
+
 def embed_page(value):
     # Only a DNS host and an optional non-default HTTPS port. Keep the service
     # on a different origin from the GitHub Pages document.
@@ -53,7 +57,6 @@ def embed_page(value):
         raise SystemExit("Hãy bỏ cổng mặc định 443 hoặc dùng cổng HTTPS hợp lệ.")
     origin = value.removesuffix("/")
     style = "html,body,iframe{display:block;width:100%;height:100%;margin:0;border:0}"
-    digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
     return f"""<!doctype html>
 <html lang="vi">
 <head>
@@ -61,7 +64,7 @@ def embed_page(value):
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-{digest}'; frame-src {origin}">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src '{csp_hash(style)}'; frame-src {origin}">
   <title>Tra cứu hồ sơ CME · Phòng Đào tạo</title>
   <style>{style}</style>
 </head>
@@ -82,13 +85,24 @@ def launch_page(url):
     bridge = ROOT / "frontend" / "portal.js"
     if bridge.resolve() != bridge or not bridge.is_file() or bridge.stat().st_nlink != 1:
         raise SystemExit("Tệp portal.js không hợp lệ.")
-    files["portal.js"] = bridge.read_bytes()
-    page = page.replace('src="app.js"', 'src="portal.js"').replace('<meta name="demo" content="static">', '')
+    # Start the Google frame without waiting for a second request for JS or CSS.
+    # Browsers normalize CRLF before verifying inline CSP hashes.
+    script = bridge.read_text(encoding="utf-8")
+    style = files.pop("style.css").decode().replace("\r\n", "\n")
+    if "</script" in script.lower() or "</style" in style.lower():
+        raise SystemExit("Nội dung giao diện không hợp lệ.")
+    page = page.replace('<meta name="demo" content="static">', '')
     page = page.replace("default-src 'none';", "default-src 'none'; frame-src https://script.google.com https://script.googleusercontent.com;")
+    page = page.replace("script-src 'self'; style-src 'self';",
+                        f"script-src '{csp_hash(script)}'; style-src '{csp_hash(style)}';")
+    page = page.replace('<script defer src="app.js"></script>', '')
+    page = page.replace('<link rel="stylesheet" href="style.css">',
+                        '<link rel="preconnect" href="https://script.google.com">\n'
+                        f'  <style>{style}</style>')
     page = page.replace('<main>', '<main id="opening">')
     page = page.split('  <div id="home">')[0] + f"""
   <section class="card">
-    <p id="status" role="status">Đang kết nối với trang tra cứu…</p>
+    <p id="status" role="status">Đang tải trang tra cứu…</p>
     <div id="connect" hidden>
       <a class="primary launch" id="login" rel="noopener noreferrer" target="_blank" href="https://accounts.google.com/">Đăng nhập Google</a>
       <button id="retry" class="link alternative">Thử lại</button>
@@ -99,7 +113,8 @@ def launch_page(url):
   <footer>Phòng Đào tạo · Bệnh viện Thống Nhất</footer>
 </main>
 <iframe id="portal" title="Tra cứu hồ sơ CME" data-url="{url}" referrerpolicy="no-referrer"
-        sandbox="allow-scripts allow-same-origin allow-forms" hidden></iframe>
+        fetchpriority="high" sandbox="allow-scripts allow-same-origin allow-forms" hidden></iframe>
+<script>{script}</script>
 </body></html>"""
     files["index.html"] = page.encode()
     return files

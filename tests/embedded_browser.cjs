@@ -27,11 +27,13 @@ async function run(browser,origin,block=false) {
   const page=await browser.newPage({viewport:{width:390,height:844}});
   page.setDefaultTimeout(5000);
   const errors=[];
+  const assets=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
     const req=new URL(route.request().url());
     if(req.origin===new URL(origin).origin){
       const name=req.pathname.split('/').pop()||'index.html';
+      assets.push(name);
       return route.fulfill({path:'.local/pages/'+name});
     }
     const key=req.searchParams.get('portal');
@@ -47,11 +49,16 @@ async function run(browser,origin,block=false) {
     return route.abort();
   });
   await page.goto(origin);
+  assert(assets.every(name=>['index.html','logo-bvtn.png'].includes(name)));
+  assert.equal(await page.textContent('#status'),'Đang tải trang tra cứu…');
   const portal=page.locator('#portal');
   if(block){
     await page.locator('#login').waitFor({timeout:11000});
     assert(await portal.isHidden());
     assert(await page.isVisible('#retry'));
+    await page.click('#retry');
+    assert.equal(await page.textContent('#status'),'Đang tải trang tra cứu…');
+    assert(await page.isHidden('#connect'));
   } else {
     const app=page.frames().find(f=>f.url().startsWith(sandbox));
     assert(app);

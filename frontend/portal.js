@@ -6,6 +6,7 @@ const app = document.getElementById('portal');
 const wait = document.getElementById('opening');
 const help = document.getElementById('connect');
 const statusText = document.getElementById('status');
+const loadingMessage = statusText.textContent;
 let channel, timer, waitingForLogin = false;
 
 function start() {
@@ -17,7 +18,7 @@ function start() {
   app.hidden = true;
   wait.hidden = false;
   help.hidden = true;
-  statusText.textContent = 'Đang kết nối với trang tra cứu…';
+  statusText.textContent = loadingMessage;
   app.src = app.dataset.url + '?portal=' + channel;
   timer = window.setTimeout(()=>{
     statusText.textContent = 'Chưa kết nối được với Google. Nếu đã đăng nhập, hãy thử lại.';
