@@ -11,7 +11,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / ".local" / "pages"
 DEMO_FILES = ("index.html", "app.js", "logo-bvtn.png", "style.css")
-PREVIOUS_ASSETS = ("mark.svg", "certificate.svg", "CME.gs.txt")
+PREVIOUS_ASSETS = ("mark.svg", "certificate.svg", "CME.gs.txt", "portal.js")
 
 
 def demo_files():
@@ -79,16 +79,28 @@ def launch_page(url):
     files = demo_files()
     page = files.pop("index.html").decode()
     del files["app.js"]
-    page = page.replace('<script defer src="app.js"></script>', '').replace('<meta name="demo" content="static">', '')
+    bridge = ROOT / "frontend" / "portal.js"
+    if bridge.resolve() != bridge or not bridge.is_file() or bridge.stat().st_nlink != 1:
+        raise SystemExit("Tệp portal.js không hợp lệ.")
+    files["portal.js"] = bridge.read_bytes()
+    page = page.replace('src="app.js"', 'src="portal.js"').replace('<meta name="demo" content="static">', '')
+    page = page.replace("default-src 'none';", "default-src 'none'; frame-src https://script.google.com https://script.googleusercontent.com;")
+    page = page.replace('<main>', '<main id="opening">')
     page = page.split('  <div id="home">')[0] + f"""
   <section class="card">
-    <h2>Tra cứu cá nhân</h2>
-    <p>Nhập họ tên có dấu và ngày sinh đầy đủ trên trang tra cứu của Phòng Đào tạo.</p>
-    <a class="primary launch" rel="noreferrer" href="{url}">Mở trang tra cứu</a>
-    <p class="note"><svg aria-hidden="true"><use href="#i-lock"/></svg>Đăng nhập Google để tiếp tục. Chỉ tra cứu hồ sơ của bạn.</p>
+    <p id="status" role="status">Đang kết nối với trang tra cứu…</p>
+    <div id="connect" hidden>
+      <a class="primary launch" id="login" rel="noopener noreferrer" target="_blank" href="https://accounts.google.com/">Đăng nhập Google</a>
+      <button id="retry" class="link alternative">Thử lại</button>
+      <p class="note">Sau khi đăng nhập, quay lại trang này. Nếu trình duyệt chặn cookie của Google trên trang này, biểu mẫu có thể không tải được.</p>
+    </div>
+    <noscript>Vui lòng bật JavaScript để tra cứu.</noscript>
   </section>
   <footer>Phòng Đào tạo · Bệnh viện Thống Nhất</footer>
-</main></body></html>"""
+</main>
+<iframe id="portal" title="Tra cứu hồ sơ CME" data-url="{url}" referrerpolicy="no-referrer"
+        sandbox="allow-scripts allow-same-origin allow-forms" hidden></iframe>
+</body></html>"""
     files["index.html"] = page.encode()
     return files
 

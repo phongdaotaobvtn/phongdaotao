@@ -10,11 +10,21 @@ function onOpen() {
     .addItem('Thu hồi tất cả mã đang chờ','revoke_').addToUi();
 }
 
-function doGet() {
+function doGet(event) {
   const direct = PropertiesService.getScriptProperties().getProperty('direct.book');
-  return HtmlService.createHtmlOutput(portalHtml_(!!direct))
+  const channel = event && event.parameter && event.parameter.portal;
+  const embedded = typeof channel === 'string' && /^[0-9a-f]{32}$/.test(channel);
+  let html = portalHtml_(!!direct);
+  if (embedded) {
+    // Keep the form inert until the top-level Pages site confirms this frame.
+    if (!html.includes('<main>') || !html.includes('function connectPortal(')) throw Error('portal');
+    html = html.replace('<main>', '<main hidden inert data-portal="'+channel+'">');
+  }
+  const output = HtmlService.createHtmlOutput(html)
     .setTitle('Tra cứu hồ sơ CME · Bệnh viện Thống Nhất')
     .addMetaTag('viewport','width=device-width,initial-scale=1');
+  if (embedded) output.setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  return output;
 }
 
 // The source is configured from the bound spreadsheet only. No ID is sent to the page.

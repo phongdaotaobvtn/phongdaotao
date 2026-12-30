@@ -9,6 +9,7 @@ body{
     radial-gradient(ellipse 500px 430px at 98% 100%,#d4e7fa,transparent),#f0f4f9
 }
 [hidden],.symbols{display:none!important}
+#portal{display:block;position:fixed;inset:0;border:0;width:100%;height:100%;background:#f0f4f9}
 button,input,select{font:inherit;color:inherit}
 h1,h2,h3,p,dl,dd,fieldset{margin:0}
 fieldset{min-width:0;padding:0;border:0}

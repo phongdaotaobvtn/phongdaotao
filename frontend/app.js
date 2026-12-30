@@ -503,7 +503,7 @@ document.addEventListener('visibilitychange',() => {
 });
 if (direct) {
   byId('serial').hidden = byId('serialGuide').hidden = true;
-  byId('notice').textContent = 'Chỉ tra cứu hồ sơ của bạn. Kết quả tự đóng sau 5 phút.';
+  byId('notice').textContent = 'Kết quả tự đóng sau 5 phút.';
   byId('realGuide').textContent = 'Nếu hồ sơ thiếu ngày sinh hoặc cần điều chỉnh thông tin, hãy liên hệ Phòng Đào tạo.';
   byId('policy').textContent = 'Trang đối chiếu họ tên có dấu và ngày sinh đầy đủ. Người khác biết cả hai thông tin này cũng có thể tra cứu.';
 } else if (drive) {
@@ -528,4 +528,24 @@ if (demo) {
     });
   });
 }
-byId('submit').disabled = false;
+function connectPortal(main) {
+  const channel = main.dataset.portal;
+  if (!channel) {
+    byId('submit').disabled = false;
+    return;
+  }
+  const origin = 'https://phongdaotaobvtn.github.io';
+  if (window.top === window || !/^[0-9a-f]{32}$/.test(channel)) return;
+  function accept(event) {
+    if (event.source !== window.top || event.origin !== origin ||
+        event.data !== 'cme:show:'+channel) return;
+    window.removeEventListener('message',accept);
+    main.removeAttribute('inert');
+    main.hidden = false;
+    byId('submit').disabled = false;
+    window.top.postMessage('cme:visible:'+channel,origin);
+  }
+  window.addEventListener('message',accept);
+  window.top.postMessage('cme:ready:'+channel,origin);
+}
+connectPortal(document.querySelector('main'));

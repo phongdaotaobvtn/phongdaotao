@@ -51,9 +51,11 @@ class PublicFiles(unittest.TestCase):
         demo = self.build("")
         self.assertIn("recordDetail", demo["index.html"])
         page = self.build("", url)
-        self.assertEqual(set(page), {"index.html", "style.css", "logo-bvtn.png"})
-        self.assertIn(f'href="{url}"', page["index.html"])
-        for marker in ("<input", "<script", "Nguyễn Minh An", "<form", "drive.google.com"):
+        self.assertEqual(set(page), {"index.html", "style.css", "logo-bvtn.png", "portal.js"})
+        self.assertIn(f'data-url="{url}"', page["index.html"])
+        self.assertIn('src="portal.js"', page["index.html"])
+        self.assertIn('frame-src https://script.google.com', page["index.html"])
+        for marker in ("<input", "Nguyễn Minh An", "<form", "drive.google.com", "Mở trang tra cứu"):
             self.assertNotIn(marker, page["index.html"])
         for invalid in (url+"?name=test", url+"/", url.replace("/exec", "/dev"),
                         url.replace("script.google.com", "example.org")):
@@ -69,10 +71,10 @@ class PublicFiles(unittest.TestCase):
     def test_production_uses_configured_public_app_only(self):
         app = (build_pages.ROOT / "deploy" / "webapp.txt").read_text().strip()
         page = self.build("", production=True)
-        self.assertEqual(set(page), {"index.html", "logo-bvtn.png", "style.css"})
+        self.assertEqual(set(page), {"index.html", "logo-bvtn.png", "style.css", "portal.js"})
         html = page["index.html"]
-        self.assertEqual(html.count(f'href="{app}"'), 1)
-        for marker in ("<form", "<script", "docs.google.com", "drive.google.com", 'name="demo"'):
+        self.assertEqual(html.count(f'data-url="{app}"'), 1)
+        for marker in ("<form", "docs.google.com", "drive.google.com", 'name="demo"', 'src="app.js"'):
             self.assertNotIn(marker, html)
         override = "https://script.google.com/macros/s/" + "X" * 68 + "/exec"
         self.assertIn(override, self.build("", override, production=True)["index.html"])
