@@ -92,7 +92,8 @@ function formatBirth() {
 }
 
 function collect() {
-  const name = byId('name').value.trim();
+  const name = byId('name').value.normalize('NFC').trim().replace(/\s+/g,' ');
+  byId('name').value = name;
   if (!name) return;
   if (byId('identity').disabled) {
     const number = byId('number').value.trim();
@@ -379,7 +380,7 @@ async function send(path, data) {
 }
 
 function problem(error) {
-  if (error.message === 'noMatch') return 'Không tìm được hồ sơ phù hợp. Kiểm tra họ tên có dấu và ngày sinh hoặc liên hệ Phòng Đào tạo.';
+  if (error.message === 'noMatch') return 'Chưa xác định được hồ sơ. Hãy thử nhập đầy đủ họ tên có dấu và kiểm tra ngày sinh theo thứ tự ngày/tháng/năm.';
   if (error.message === 'slowDown') return 'Đã đạt giới hạn tra cứu. Vui lòng thử lại sau.';
   if (error.message === 'timeout') return 'Dịch vụ chưa phản hồi. Mã có thể đã được dùng. Vui lòng liên hệ Phòng Đào tạo nếu cần cấp lại.';
   if (error.message === 'limit') return 'Bạn thao tác quá nhanh. Vui lòng thử lại sau một phút.';
@@ -507,9 +508,11 @@ document.addEventListener('visibilitychange',() => {
 });
 if (direct) {
   byId('serial').hidden = byId('serialGuide').hidden = true;
+  byId('name').placeholder = 'Họ tên đầy đủ, có hoặc không dấu';
+  byId('nameGuide').textContent = 'Nhập đầy đủ họ tên và ngày sinh. Bạn có thể nhập không dấu. Nếu có nhiều tên cùng khớp, hãy nhập đúng dấu như trong hồ sơ.';
   byId('notice').textContent = 'Kết quả tự đóng sau 5 phút.';
   byId('realGuide').textContent = 'Nếu hồ sơ thiếu ngày sinh hoặc cần điều chỉnh thông tin, hãy liên hệ Phòng Đào tạo.';
-  byId('policy').textContent = 'Trang đối chiếu họ tên có dấu và ngày sinh đầy đủ. Người khác biết cả hai thông tin này cũng có thể tra cứu.';
+  byId('policy').textContent = 'Trang đối chiếu họ tên và ngày sinh đầy đủ. Người khác biết cả hai thông tin này cũng có thể tra cứu.';
 } else if (drive) {
   byId('access').hidden = byId('access').disabled = false;
   byId('notice').textContent = 'Mã do Phòng Đào tạo cấp sau khi xác minh, dùng một lần trong 30 phút.';

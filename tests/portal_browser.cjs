@@ -83,12 +83,13 @@ async function verify(browser,width) {
   for (let attempt=0;attempt<2;attempt++){
     assert(await page.isHidden('#code'));
     assert(await page.isHidden('#serial'));
-    await page.fill('#name','Học viên mẫu');
+    assert.match(await page.getAttribute('#name','placeholder'),/không dấu/);
+    await page.fill('#name',attempt ? '   hoc   vien\u00a0mau    ' : 'Học viên mẫu');
     await page.fill('#dob','03041990');
     await page.click('#submit');
     await page.waitForSelector('#results');
     assert.equal(await cards.count(),1);
-    assert.deepEqual(await page.evaluate(()=>window.queries.at(-1)),{name:'Học viên mẫu',dob:'1990-04-03'});
+    assert.deepEqual(await page.evaluate(()=>window.queries.at(-1)),{name:attempt ? 'hoc vien mau' : 'Học viên mẫu',dob:'1990-04-03'});
     await page.click('#results [data-clear]');
   }
   assert.deepEqual(errors,[]);

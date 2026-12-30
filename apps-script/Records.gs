@@ -3,6 +3,19 @@ function clean_(value) {
   return String(value == null ? '' : value).normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 function lower_(value) { return clean_(value).toLowerCase(); }
+function plainName_(name) {
+  return name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+}
+
+// Only fully unaccented input in direct mode may omit Vietnamese marks.
+// Never combine distinct spellings with the same birthday.
+function matchPeople_(rows,base) {
+  if (!base.plain || base.name!==base.plain) {
+    return rows.filter(row=>row.name===base.name && row.dob===base.dob);
+  }
+  const matches = rows.filter(row=>row.dob===base.dob && plainName_(row.name)===base.plain);
+  return new Set(matches.map(row=>row.name)).size===1 ? matches : [];
+}
 function column_(letters) {
   return letters.split('').reduce((n,c) => n*26 + c.charCodeAt(0)-64, 0) - 1;
 }
@@ -188,20 +201,22 @@ function nameBucket_(name) {
 }
 
 function directCandidates_(file,bookId,base) {
+  base = {...base,plain:plainName_(base.name)};
+  if (!base.plain) return [];
   let cache, prefix, shards;
   try {
     const version = file.getLastUpdated().getTime();
     if (!Number.isFinite(version)) throw Error('version');
     cache = CacheService.getScriptCache();
-    prefix = 'rows.v1.'+digest_([bookId,version])+'.';
-    const bucket = nameBucket_(base.name);
+    prefix = 'rows.v2.'+digest_([bookId,version])+'.';
+    const bucket = nameBucket_(base.plain);
     const saved = cache.get(prefix+(bucket%4));
     if (saved) {
       const refs = JSON.parse(saved)[bucket] || [];
       if (!refs.length) return [];
       // Read headers and current cells, including after a row was edited or moved.
       const rows = rowsByRefs_(SpreadsheetApp.openById(bookId),refs);
-      return rows.filter(row=>row.name===base.name && row.dob===base.dob);
+      return matchPeople_(rows,base);
     }
     shards = [{},{},{},{}];
   } catch (_) {
@@ -237,14 +252,15 @@ function candidates_(book,base,shards) {
     if (header) { checkHeader_(LAYOUTS_[id],row); headers++; return; }
     const name = lower_(row[0]);
     if (!name) return;
+    const lookup = base.plain ? plainName_(name) : name;
     const ref = id+'-'+index;
     if (shards) {
-      const bucket = nameBucket_(name), part = shards[bucket%shards.length];
+      const bucket = nameBucket_(lookup), part = shards[bucket%shards.length];
       if (!part[bucket]) part[bucket] = [];
       part[bucket].push(ref);
     }
-    if (name===base.name) refs.push(ref);
+    if (lookup===(base.plain || base.name)) refs.push(ref);
   });
   if (headers!==ids.length) throw Error('header');
-  return rowsByRefs_(book,refs,true).filter(row=>row.name===base.name && row.dob===base.dob);
+  return matchPeople_(rowsByRefs_(book,refs,true),base);
 }

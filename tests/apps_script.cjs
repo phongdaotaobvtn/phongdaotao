@@ -218,7 +218,38 @@ for (const advanced of [false,true]) {
     assert(state.reads.some(r=>r.width===1));
     assert.equal(api.redeem({...person,dob:'1990-04-04'}).records.length,1);
   });
-  test(mode+' direct search stays enabled until explicitly disabled, exact name and birth only',()=>{
+  test(mode+' direct unaccented lookup requires one full spelling per DOB across all sheets',()=>{
+    const {api,state}=setup(advanced);
+    state.ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};
+    api.enableDirect_();
+    const rename=(id,name)=>{
+      const l=api.layouts[id];
+      state.fields.get(l.sheet).values[api.column_(l.name)]=name;
+    };
+    for (const id of [3,4,5,6]) rename(id,'  Đỗ   Hữu\u00a0An '.normalize('NFD'));
+    rename(7,'Đỗ Hữu Ân');
+    const input={...person,name:' do  HUU\tAN    '};
+    const first=api.redeem(input);
+    assert.equal(first.records.length,4);
+    assert(first.records.every(row=>row.detail.name==='Đỗ Hữu An'));
+    assert.equal(api.redeem({...input,name:'Đỗ Hữu An'}).records.length,4);
+    assert.equal(api.redeem({...input,dob:'1990-04-04'}).records.length,1);
+    assert.equal(api.redeem({...input,name:'do huu'}),null);
+    assert.equal(api.redeem({...input,name:'Đỗ Hữu Ân'}),null);
+    state.key='account-B';
+    rename(4,'Đỗ Hữu Ân');
+    assert.equal(api.redeem(input),null);
+    assert.equal(api.redeem({...input,name:'Đỗ Hữu An'}).records.length,3);
+    assert.equal(api.redeem({...input,name:'Đỗ Hữu Ân'}).records.length,1);
+    state.version=2;
+    rename(4,'Do Huu An');
+    assert.equal(api.redeem(input),null);
+    const get=state.cache.get;
+    state.cache.get=key=>{if(key.startsWith('rows.'))throw Error('cache unavailable');return get(key);};
+    rename(4,'Đỗ Hữu An');
+    assert.equal(api.redeem(input).records.length,4);
+  });
+  test(mode+' direct search stays enabled until explicitly disabled, full name and birth only',()=>{
     const {api,state}=setup(advanced);
     state.ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};
     assert.equal(api.redeem(person),null);
@@ -229,7 +260,7 @@ for (const advanced of [false,true]) {
     assert.equal(api.redeem({...person,refs:['7-14']}),null);
     assert.equal(api.redeem({name:person.name,group:'volunteer',number:'7'}),null);
     assert.equal(api.redeem({...person,dob:'1990-02-31'}),null);
-    assert.equal(api.redeem({...person,name:'Hoc vien mau'}),null);
+    assert.equal(api.redeem({...person,name:'Hoc vien mau'}).records.length,4);
     const result=api.redeem(person);
     assert.equal(result.records.length,4);
     assert(result.records.every(r=>r.detail.dob==='03/04/1990'));
