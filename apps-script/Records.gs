@@ -74,13 +74,31 @@ function checkHeader_(layout,values) {
     if (!lower_(values[column_(layout.issued[i])]).startsWith(label)) throw Error('header');
   });
 }
-function record_(id,index,cells) {
+// A review applies only while the same row, name, number and source dates agree.
+function partsChoice_(id,index,name,number,raw,parts) {
+  if (LAYOUTS_[id].group!=='conference') return null;
+  const [day,month,year] = parts.map(Number);
+  const date = iso_(day,month,year);
+  if (!date || day===month || day>12 || year>new Date().getFullYear()-14 ||
+      date_(raw)!==iso_(month,day,year)) return null;
+  return {key:'birth.parts.'+id+'.'+index, date,
+    fingerprint:digest_([id,index,lower_(name),number,raw,parts])};
+}
+function record_(id,index,cells,onReview) {
   const l = LAYOUTS_[id];
   const cell = col => clean_(cells[column_(col)]);
   const get = key => cell(l[key]);
   const name = safe_(get('name')), number = number_(get('number'));
   if (!name || !number || !(get('dob') || get('course') || l.group === 'teacher')) return null;
-  const dob = birth_(get('dob'),l.parts.map(cell));
+  const raw = get('dob'), parts = l.parts.map(cell);
+  let dob = birth_(raw,parts);
+  if (!dob) {
+    const choice = partsChoice_(id,index,name,number,raw,parts);
+    if (choice) {
+      if (onReview) onReview(choice);
+      if (PropertiesService.getScriptProperties().getProperty(choice.key)===choice.fingerprint) dob=choice.date;
+    }
+  }
   const training = key => {
     const date = date_(get(key)), year = +date.slice(0,4);
     return year >= 2000 && year <= new Date().getFullYear()+1 ? date : '';

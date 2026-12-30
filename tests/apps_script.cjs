@@ -52,7 +52,7 @@ function setup(advanced=false) {
     return {valueRanges};
   }}}};
   const api = vm.runInNewContext(source +
-    '\n({layouts:LAYOUTS_,column_,rowsByRefs_,candidates_,grant_,birth_,redeem,issue_,diagnose_,sweep_,portalHtml_,enableDirect_,disableDirect_})',services);
+    '\n({layouts:LAYOUTS_,column_,rowsByRefs_,candidates_,grant_,birth_,redeem,issue_,diagnose_,sweep_,portalHtml_,enableDirect_,disableDirect_,reviewParts_})',services);
   const cache = new Map();
   state.entries=cache;
   state.cache = {get:key=>cache.get(key),put:(key,value)=>cache.set(key,value),
@@ -172,6 +172,30 @@ test('expired, revoked, publicly shared and changed workbooks fail closed',()=>{
 
 for (const advanced of [false,true]) {
   const mode=advanced?'batchGet':'SpreadsheetApp';
+  test(mode+' reviewed day/month parts apply to one unchanged row and never the inverse',()=>{
+    const {api,state}=setup(advanced);
+    const l=api.layouts[3], sheet=state.fields.get(l.sheet);
+    const set=(col,value)=>{sheet.values[api.column_(col)]=value;};
+    set(l.dob,'2/8/1984');
+    l.parts.forEach((col,i)=>set(col,[8,2,1984][i]));
+    sheet.table.set(6,[...sheet.values]);
+    const input={name:'hoc vien mau',dob:'1984-02-08'};
+    state.ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};
+    api.enableDirect_();
+    assert.equal(api.redeem(input),null);
+    api.reviewParts_();
+    const approved=api.redeem(input);
+    assert.equal(approved.records.length,1);
+    assert.equal(approved.records[0].detail.dob,'08/02/1984');
+    assert.equal(api.redeem({...input,dob:'1984-08-02'}),null);
+    assert.doesNotMatch(state.store.get('birth.parts.3.5'),/1984|Học Viên/);
+    set(l.number,'18');
+    assert.equal(api.redeem(input),null);
+    set(l.number,'007');
+    api.reviewParts_();
+    assert.equal(api.redeem(input),null);
+    assert(!state.store.has('birth.parts.3.5'));
+  });
   test(mode+' warm lookup verifies live rows, never stores identities and rebuilds on edits',()=>{
     const {api,state}=setup(advanced);
     state.ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};

@@ -235,7 +235,8 @@ function recordCard({record,date,status}) {
   const info = element('div','');
   info.className = 'info';
   info.append(element('span','Số ' + record.number));
-  if (record.date && record.endDate) info.append(element('span','Cấp ngày ' + record.date));
+  if (record.endDate) info.append(element('span','Kết thúc ' + record.endDate));
+  if (record.date) info.append(element('span','Cấp ngày ' + record.date));
   if (record.hours) info.append(element('span',record.hours + ' quy đổi'));
   const title = element('h3','');
   const open = element('button',record.title);
@@ -507,6 +508,7 @@ document.addEventListener('visibilitychange',() => {
   if (expires && Date.now() >= expires) retire();
 });
 if (direct) {
+  byId('dob').placeholder = 'DD/MM/YYYY';
   byId('serial').hidden = byId('serialGuide').hidden = true;
   byId('name').placeholder = 'Họ tên đầy đủ, có hoặc không dấu';
   byId('nameGuide').textContent = 'Nhập đầy đủ họ tên và ngày sinh. Bạn có thể nhập không dấu. Nếu có nhiều tên cùng khớp, hãy nhập đúng dấu như trong hồ sơ.';

@@ -40,6 +40,8 @@ Trình duyệt nhận toàn bộ hồ sơ đã duyệt trong một lượt. Danh
 
 ### Chọn chế độ tra cứu trong menu CME
 
+Kết quả hiển thị ngày theo **DD/MM/YYYY**. Với hồ sơ Hội nghị có ngày và tháng bị đảo giữa cột J và bộ K–M, nếu cả hai cách đọc đều hợp lệ, hệ thống tạm bỏ dòng đó. Sau khi đối chiếu và xác minh bộ K–M đúng, chọn dòng rồi dùng **CME → Đối chiếu ngày sinh Hội nghị theo K–M**. Xác nhận chỉ có hiệu lực cho đúng dòng, tên, số giấy và các ô ngày sinh đã kiểm tra. Thực hiện lại để gỡ xác nhận. Thao tác này không sửa bảng nguồn và không áp dụng cho các dòng khác.
+
 Mỗi bản cài mới mặc định yêu cầu mã. Chỉ quản trị viên có quyền sửa bảng mới được sử dụng menu **CME**. Thay đổi chế độ áp dụng cho cả ứng dụng. Tải lại trang tra cứu sau khi đổi chế độ.
 
 - **Tra cứu bằng họ tên và ngày sinh, không cần mã** cho phép mọi tài khoản Google được dùng ứng dụng tra cứu bằng họ tên đầy đủ và ngày sinh. Hệ thống bỏ khoảng trắng thừa và không phân biệt hoa thường. Khi nhập hoàn toàn không dấu, kể cả dùng D thay cho Đ, hệ thống chỉ trả hồ sơ nếu các dòng khớp ngày sinh có cùng một cách viết tên sau khi chuẩn hóa khoảng trắng và chữ hoa thường. Nếu có nhiều cách viết, hãy nhập tên đúng dấu theo hồ sơ. Khi nhập có dấu, hệ thống đối chiếu chính xác dấu. Chế độ này duy trì đến khi quản trị viên tắt. Không hỗ trợ tìm bằng số giấy khi đang tắt mã. Không tự ghép ngày sinh thiếu hoặc mâu thuẫn. Hệ thống giới hạn tần suất bằng bộ nhớ đệm tạm thời, tối đa 5 lượt trong một phút và 30 lượt trong một giờ khi dữ liệu giới hạn còn trong bộ nhớ đệm.

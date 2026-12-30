@@ -5,9 +5,46 @@ function onOpen() {
     .addItem('Tra cứu bằng họ tên và ngày sinh, không cần mã','enableDirect_')
     .addItem('Yêu cầu lại mã dùng một lần','disableDirect_')
     .addSeparator()
+    .addItem('Đối chiếu ngày sinh Hội nghị theo K–M','reviewParts_')
     .addItem('Tìm hồ sơ và cấp mã từ dòng đang chọn','issue_')
     .addItem('Kiểm tra cấu hình và tốc độ đọc','diagnose_')
     .addItem('Thu hồi tất cả mã đang chờ','revoke_').addToUi();
+}
+
+// Spreadsheet menu only. No source cells are changed.
+function reviewParts_() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    const book = SpreadsheetApp.getActiveSpreadsheet(), id = '3', layout = LAYOUTS_[id];
+    const row = book.getCurrentCell().getRow();
+    if (book.getActiveSheet().getName()!==layout.sheet || row<=layout.header) throw Error('selection');
+    function read() {
+      privateBook_(book.getId());
+      let checked = false, choice;
+      readRanges_(book,[...headers_([id]),{id,first:row,last:row}],({header},index,cells)=>{
+        if (header) { checkHeader_(layout,cells); checked=true; return; }
+        record_(id,index,cells,value=>{choice=value;});
+      });
+      if (!checked || !choice) throw Error('date');
+      return choice;
+    }
+    const {key,date,fingerprint} = read();
+    const previous = PropertiesService.getScriptProperties().getProperty(key);
+    const remove = previous===fingerprint;
+    const answer = ui.alert(remove ? 'Gỡ xác nhận ngày sinh?' : 'Xác nhận ngày sinh theo K–M?',
+      'Hội nghị, dòng '+row+' · '+displayDate_(date)+'. Kiểm tra đúng người trước khi tiếp tục. Bảng nguồn giữ nguyên.',
+      ui.ButtonSet.YES_NO);
+    if (answer!==ui.Button.YES) return;
+    if (read().fingerprint!==fingerprint) throw Error('changed');
+    locked_(store=>{
+      if (store.getProperty(key)!==previous) throw Error('changed');
+      if (remove) store.deleteProperty(key);
+      else store.setProperty(key,fingerprint);
+    });
+    ui.alert(remove ? 'Đã gỡ xác nhận ngày sinh.' : 'Đã xác nhận ngày sinh theo K–M.');
+  } catch (_) {
+    ui.alert('Chưa thay đổi. Chọn dòng Hội nghị có ngày và tháng đảo nhau, cùng năm sinh. Kiểm tra quyền và dữ liệu nguồn.');
+  }
 }
 
 function doGet(event) {

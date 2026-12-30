@@ -41,6 +41,7 @@ async function verify(browser,width) {
   await finish();
   const cards=page.locator('article');
   assert.equal(await cards.count(),8);
+  assert.match(await cards.first().locator('.info').textContent(),/Kết thúc 02\/01\/2026/);
   assert.equal(await page.textContent('#visibleCount'),'Hiển thị 8 / 60 hồ sơ');
   await page.click('#more');
   assert.equal(await cards.count(),16);
