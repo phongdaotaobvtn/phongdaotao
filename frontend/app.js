@@ -2,7 +2,8 @@
 
 const byId = id => document.getElementById(id);
 const mode = document.querySelector('meta[name="demo"]').content;
-const drive = mode === 'apps';
+const direct = mode === 'direct';
+const drive = mode === 'apps' || direct;
 const demo = mode === 'static' || mode === 'true';
 const form = byId('search');
 const samples = [
@@ -32,7 +33,7 @@ function message(id, text = '') {
 
 function choose(serial) {
   byId('personal').hidden = !serial;
-  byId('serial').hidden = serial;
+  byId('serial').hidden = serial || direct;
   form.classList.toggle('by-number',serial);
   byId('identity').hidden = byId('identity').disabled = serial;
   byId('document').hidden = byId('document').disabled = !serial;
@@ -376,6 +377,8 @@ async function send(path, data) {
 }
 
 function problem(error) {
+  if (error.message === 'noMatch') return 'Không tìm được hồ sơ phù hợp. Kiểm tra họ tên có dấu và ngày sinh hoặc liên hệ Phòng Đào tạo.';
+  if (error.message === 'slowDown') return 'Đã đạt giới hạn tra cứu. Vui lòng thử lại sau.';
   if (error.message === 'timeout') return 'Dịch vụ chưa phản hồi. Mã có thể đã được dùng. Vui lòng liên hệ Phòng Đào tạo nếu cần cấp lại.';
   if (error.message === 'limit') return 'Bạn thao tác quá nhanh. Vui lòng thử lại sau một phút.';
   if (error.message === 'denied') return 'Không thể xác minh yêu cầu. Vui lòng kiểm tra lại hoặc liên hệ Phòng Đào tạo.';
@@ -448,12 +451,16 @@ form.addEventListener('submit',async event => {
   searching(true);
   try {
     if (drive) {
-      const code = byId('code').value.replace(/[\s-]/g,'').toUpperCase();
-      byId('code').value = '';
-      if (!/^[A-F0-9]{32}$/.test(code)) throw new Error('denied');
-      const response = await redeemCode({...data,code});
+      if (!direct) {
+        const code = byId('code').value.replace(/[\s-]/g,'').toUpperCase();
+        byId('code').value = '';
+        if (!/^[A-F0-9]{32}$/.test(code)) throw new Error('denied');
+        data.code = code;
+      }
+      const response = await redeemCode(data);
       if (current !== generation) return;
-      if (!response?.records?.length) throw new Error('denied');
+      if (response?.limited) throw new Error('slowDown');
+      if (!response?.records?.length) throw new Error(direct ? 'noMatch' : 'denied');
       display(response.records);
       return;
     }
@@ -494,7 +501,12 @@ window.addEventListener('pageshow',event => { if (event.persisted) retire(); });
 document.addEventListener('visibilitychange',() => {
   if (expires && Date.now() >= expires) retire();
 });
-if (drive) {
+if (direct) {
+  byId('serial').hidden = byId('serialGuide').hidden = true;
+  byId('notice').textContent = 'Chỉ tra cứu hồ sơ của bạn. Kết quả tự đóng sau 5 phút.';
+  byId('realGuide').textContent = 'Nếu hồ sơ thiếu ngày sinh hoặc cần điều chỉnh thông tin, hãy liên hệ Phòng Đào tạo.';
+  byId('policy').textContent = 'Trang đối chiếu họ tên có dấu và ngày sinh đầy đủ. Người khác biết cả hai thông tin này cũng có thể tra cứu.';
+} else if (drive) {
   byId('access').hidden = byId('access').disabled = false;
   byId('notice').textContent = 'Mã do Phòng Đào tạo cấp sau khi xác minh, dùng một lần trong 30 phút.';
   byId('realGuide').textContent = 'Nhận mã riêng từ Phòng Đào tạo sau khi xác minh danh tính. Dán mã, rồi chọn Tra cứu. Nếu mã đã dùng hoặc hết hạn, hãy liên hệ Phòng Đào tạo.';

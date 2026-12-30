@@ -63,7 +63,7 @@ class PublicFiles(unittest.TestCase):
             self.build("https://example.org", url)
         bundle = apps_script.bundle()
         self.assertIn("const mode = 'apps'", bundle)
-        self.assertIn("function portalHtml_()", bundle)
+        self.assertIn("function portalHtml_(direct)", bundle)
         self.assertNotIn("/spreadsheets/d/", bundle)
 
     def test_production_uses_configured_public_app_only(self):

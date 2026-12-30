@@ -65,6 +65,32 @@ async function verify(browser,width) {
   await finish();
   assert.equal(await cards.count(),0);
   assert(await page.isHidden('#results'));
+  await page.goto('about:blank');
+  await page.setContent(vm.runInNewContext(source+'\nportalHtml_(true)'));
+  await page.evaluate(()=>{
+    window.queries=[];
+    let answer;
+    window.google={script:{run:{
+      withSuccessHandler(done){answer=done;return this;},
+      withFailureHandler(){return this;},
+      redeem(data){
+        window.queries.push(data);
+        answer({records:[{type:'Chứng chỉ',title:'Học thử',number:'05',date:'',hours:'',
+          status:'Hoàn tất',periods:'4 tiết',detail:{name:data.name,dob:'03/04/1990'}}]});
+      }
+    }}};
+  });
+  for (let attempt=0;attempt<2;attempt++){
+    assert(await page.isHidden('#code'));
+    assert(await page.isHidden('#serial'));
+    await page.fill('#name','Học viên mẫu');
+    await page.fill('#dob','03041990');
+    await page.click('#submit');
+    await page.waitForSelector('#results');
+    assert.equal(await cards.count(),1);
+    assert.deepEqual(await page.evaluate(()=>window.queries.at(-1)),{name:'Học viên mẫu',dob:'1990-04-03'});
+    await page.click('#results [data-clear]');
+  }
   assert.deepEqual(errors,[]);
   await page.close();
   console.log('OK',width,'progressive cards, filters, detail, cleanup, late RPC');

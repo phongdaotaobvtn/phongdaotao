@@ -83,9 +83,9 @@ def launch_page(url):
     page = page.split('  <div id="home">')[0] + f"""
   <section class="card">
     <h2>Tra cứu cá nhân</h2>
-    <p>Chuẩn bị họ tên, ngày sinh và mã dùng một lần do Phòng Đào tạo cấp. Mã có hiệu lực 30 phút.</p>
+    <p>Nhập họ tên có dấu và ngày sinh đầy đủ trên trang tra cứu của Phòng Đào tạo.</p>
     <a class="primary launch" rel="noreferrer" href="{url}">Mở trang tra cứu</a>
-    <p class="note"><svg aria-hidden="true"><use href="#i-lock"/></svg>Đăng nhập Google để tiếp tục. Chỉ nhập mã trong ứng dụng tra cứu.</p>
+    <p class="note"><svg aria-hidden="true"><use href="#i-lock"/></svg>Đăng nhập Google để tiếp tục. Chỉ tra cứu hồ sơ của bạn.</p>
   </section>
   <footer>Phòng Đào tạo · Bệnh viện Thống Nhất</footer>
 </main></body></html>"""

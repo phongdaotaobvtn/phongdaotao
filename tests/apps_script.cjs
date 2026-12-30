@@ -19,6 +19,8 @@ function setup(advanced=false) {
   const book = {getId:()=>'synthetic-private-id',getSpreadsheetTimeZone:()=>'Asia/Ho_Chi_Minh',
     getSheetByName:name=>state.fields.get(name)};
   const services = {
+    Session:{getTemporaryActiveUserKey:()=>state.key??'account-A'},
+    CacheService:{getScriptCache:()=>state.cache},
     Date:class extends Date {static now(){return state.time;}},
     Utilities:{
       getUuid:()=>crypto.randomUUID(),Charset:{UTF_8:1},DigestAlgorithm:{SHA_256:1},
@@ -49,7 +51,9 @@ function setup(advanced=false) {
     return {valueRanges};
   }}}};
   const api = vm.runInNewContext(source +
-    '\n({layouts:LAYOUTS_,column_,rowsByRefs_,candidates_,grant_,birth_,redeem,issue_,diagnose_,sweep_,portalHtml_})',services);
+    '\n({layouts:LAYOUTS_,column_,rowsByRefs_,candidates_,grant_,birth_,redeem,issue_,diagnose_,sweep_,portalHtml_,enableDirect_,disableDirect_})',services);
+  const cache = new Map();
+  state.cache = {get:key=>cache.get(key),put:(key,value)=>cache.set(key,value)};
   const rows = {};
   for (const [id,l] of Object.entries(api.layouts)) {
     const header=[], values=[];
@@ -162,6 +166,32 @@ test('expired, revoked, publicly shared and changed workbooks fail closed',()=>{
 
 for (const advanced of [false,true]) {
   const mode=advanced?'batchGet':'SpreadsheetApp';
+  test(mode+' direct search stays enabled until explicitly disabled, exact name and birth only',()=>{
+    const {api,state}=setup(advanced);
+    state.ui={ButtonSet:{YES_NO:1},Button:{YES:1},alert:()=>1};
+    assert.equal(api.redeem(person),null);
+    api.enableDirect_();
+    state.time+=7*86400000;
+    assert.match(api.portalHtml_(true),/const mode = 'direct'/);
+    assert.match(api.portalHtml_(false),/const mode = 'apps'/);
+    assert.equal(api.redeem({...person,refs:['7-14']}),null);
+    assert.equal(api.redeem({name:person.name,group:'volunteer',number:'7'}),null);
+    assert.equal(api.redeem({...person,dob:'1990-02-31'}),null);
+    assert.equal(api.redeem({...person,name:'Hoc vien mau'}),null);
+    const result=api.redeem(person);
+    assert.equal(result.records.length,4);
+    assert(result.records.every(r=>r.detail.dob==='03/04/1990'));
+    assert.equal(api.redeem({...person,dob:'1990-04-04'}).records.length,1);
+    state.shared=true;
+    assert.equal(api.redeem(person),null);
+    state.shared=false;
+    assert.equal(api.redeem(person).records.length,4);
+    assert.equal(api.redeem(person).limited,true);
+    state.key='account-B';
+    assert.equal(api.redeem(person).records.length,4);
+    api.disableDirect_();
+    assert.equal(api.redeem(person),null);
+  });
   test(mode+' diagnostics are private, aggregate only and issue no code',()=>{
     const {state,api}=setup(advanced);
     let report;

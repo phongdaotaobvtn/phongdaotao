@@ -32,7 +32,16 @@ Khi thử bằng 5.303 dòng giả trên 6 trang, trong đó có 6 dòng cùng t
 
 Trình duyệt nhận toàn bộ hồ sơ đã duyệt trong một lượt. Danh sách dựng 8 thẻ đầu, nút **Xem thêm** dựng tối đa 8 thẻ tiếp theo. Tìm kiếm và bộ lọc áp dụng cho cả những thẻ chưa hiện. Mở chi tiết không gửi thêm yêu cầu. Không lưu hồ sơ trong bộ nhớ đệm dùng chung hay bộ nhớ lâu dài của trình duyệt.
 
-### Cấp quyền xem
+### Chọn chế độ tra cứu trong menu CME
+
+Mỗi bản cài mới mặc định yêu cầu mã. Chỉ quản trị viên có quyền sửa bảng mới được sử dụng menu **CME**. Thay đổi chế độ áp dụng cho cả ứng dụng. Tải lại trang tra cứu sau khi đổi chế độ.
+
+- **Tra cứu bằng họ tên và ngày sinh, không cần mã** cho phép mọi tài khoản Google được dùng ứng dụng tra cứu bằng họ tên đủ dấu và ngày sinh đầy đủ. Chế độ này duy trì đến khi quản trị viên tắt. Không hỗ trợ tìm bằng số giấy khi đang tắt mã. Không tự ghép ngày sinh thiếu hoặc mâu thuẫn. Hệ thống giới hạn tần suất bằng bộ nhớ đệm tạm thời, tối đa 5 lượt trong một phút và 30 lượt trong một giờ khi dữ liệu giới hạn còn trong bộ nhớ đệm.
+- **Yêu cầu lại mã dùng một lần** khôi phục quy trình duyệt bên dưới. Lệnh này chặn truy vấn trực tiếp tiếp theo ở máy chủ. Những kết quả đã hiển thị vẫn có thể được xem cho đến khi đóng hoặc hết phiên.
+
+**Lưu ý về quyền riêng tư.** Ở chế độ không cần mã, hệ thống không kiểm tra liên hệ giữa tài khoản đăng nhập và chủ hồ sơ. Bất kỳ người nào có quyền mở ứng dụng và biết đúng hai thông tin đều có thể xem các dòng khớp. Nếu có nhiều người cùng tên và ngày sinh, hồ sơ có thể xuất hiện chung. Để chỉ cấp quyền xem sau khi xác minh đúng người, sử dụng chế độ có mã.
+
+### Cấp quyền xem khi yêu cầu mã
 
 - Cán bộ xác minh người nhận bằng hồ sơ đăng ký tin cậy. Chọn một dòng của người đó rồi dùng menu **CME**. Hệ thống tìm tên đầy đủ có dấu và ngày sinh trên cả sáu trang. Danh sách đối chiếu chỉ hiện trong bảng của cán bộ. Không xem họ tên và ngày sinh là bằng chứng danh tính.
 - Đọc từng dòng, kiểm tra đơn vị, khóa và số giấy. Nhập các mã dòng được phép xem, ví dụ `3-123 4-456`. Chỉ nhập **TẤT CẢ** khi chắc chắn mọi dòng đúng người. Nếu ngày sinh thiếu hoặc mâu thuẫn, chỉ cấp riêng dòng đang chọn, dùng cách tra theo nhóm và số giấy.

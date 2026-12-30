@@ -29,7 +29,8 @@ def bundle():
         "const LAYOUTS_ = " + json.dumps(layouts, ensure_ascii=False) + ";",
         "const STATUSES_ = " + json.dumps(STATUSES, ensure_ascii=False) + ";",
         *(file.read_text(encoding="utf-8") for file in files),
-        "function portalHtml_() { return " + json.dumps(page) + "; }\n",
+        "function portalHtml_(direct) { const page = " + json.dumps(page) + ";\n"
+        """  return direct ? page.replace("const mode = 'apps';", "const mode = 'direct';") : page; }\n""",
     ])
 
 

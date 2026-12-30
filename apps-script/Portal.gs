@@ -1,16 +1,68 @@
-// Bound to a restricted Google spreadsheet. Only redeem() returns approved records.
+// Bound to a restricted Google spreadsheet. Only redeem() returns records.
 // All data helpers, including the custom menu actions, are private to Apps Script.
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('CME')
+    .addItem('Tra cứu bằng họ tên và ngày sinh, không cần mã','enableDirect_')
+    .addItem('Yêu cầu lại mã dùng một lần','disableDirect_')
+    .addSeparator()
     .addItem('Tìm hồ sơ và cấp mã từ dòng đang chọn','issue_')
     .addItem('Kiểm tra cấu hình và tốc độ đọc','diagnose_')
     .addItem('Thu hồi tất cả mã đang chờ','revoke_').addToUi();
 }
 
 function doGet() {
-  return HtmlService.createHtmlOutput(portalHtml_())
+  const direct = PropertiesService.getScriptProperties().getProperty('direct.book');
+  return HtmlService.createHtmlOutput(portalHtml_(!!direct))
     .setTitle('Tra cứu hồ sơ CME · Bệnh viện Thống Nhất')
     .addMetaTag('viewport','width=device-width,initial-scale=1');
+}
+
+// The source is configured from the bound spreadsheet only. No ID is sent to the page.
+function enableDirect_() {
+  const ui = SpreadsheetApp.getUi();
+  const id = SpreadsheetApp.getActiveSpreadsheet().getId();
+  privateBook_(id);
+  const answer = ui.alert('Bật tra cứu không cần mã?',
+    'Mọi người có quyền mở ứng dụng và biết họ tên, ngày sinh đều có thể xem hồ sơ khớp. Chế độ này duy trì đến khi bật lại yêu cầu mã.',
+    ui.ButtonSet.YES_NO);
+  if (answer !== ui.Button.YES) return;
+  privateBook_(id);
+  locked_(store=>store.setProperty('direct.book',id));
+  ui.alert('Đã bật tra cứu không cần mã. Tải lại trang tra cứu để áp dụng.');
+}
+
+function disableDirect_() {
+  locked_(store=>store.deleteProperty('direct.book'));
+  SpreadsheetApp.getUi().alert('Đã yêu cầu lại mã dùng một lần. Tải lại trang tra cứu để áp dụng.');
+}
+
+function allowSearch_() {
+  const user = Session.getTemporaryActiveUserKey();
+  if (!user) return false;
+  const key = 'tries.'+digest_(user);
+  return locked_(()=>{
+    const cache = CacheService.getScriptCache();
+    const now = Date.now();
+    const recent = JSON.parse(cache.get(key) || '[]').filter(t=>t>now-3600000);
+    if (recent.length>=30 || recent.filter(t=>t>now-60000).length>=5) return false;
+    recent.push(now);
+    cache.put(key,JSON.stringify(recent),3600);
+    return true;
+  });
+}
+
+function directSearch_(input,bookId,store) {
+  const {name,dob} = input;
+  if (Object.keys(input).sort().join()!=='dob,name' || typeof name!=='string' ||
+      !name.trim() || name.length>120 || typeof dob!=='string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(dob) || date_(dob)!==dob) return null;
+  if (!allowSearch_()) return {limited:true};
+  privateBook_(bookId);
+  const rows = candidates_(SpreadsheetApp.openById(bookId),{name:lower_(name),dob});
+  if (!rows.length || rows.length>MAX_GRANT_) return null;
+  // Revocation must also stop a search that was already scanning the worksheets.
+  if (store.getProperty('direct.book')!==bookId) return null;
+  return {records:rows.map(r=>r.record)};
 }
 
 function privateBook_(id) {
@@ -133,6 +185,9 @@ function issue_() {
 function redeem(input) {
   try {
     if (!input || typeof input!=='object' || JSON.stringify(input).length>600) return null;
+    const store = PropertiesService.getScriptProperties();
+    const direct = store.getProperty('direct.book');
+    if (direct) return directSearch_(input,direct,store);
     const {code,name,dob,group,number} = input;
     if (typeof code!=='string' || !/^[0-9A-F]{32}$/.test(code) || typeof name!=='string' || !name.trim() || name.length>120) return null;
     if (dob) {
@@ -141,7 +196,6 @@ function redeem(input) {
       !Object.values(LAYOUTS_).some(l=>l.group===group) || typeof number!=='string' ||
       !/^\d{1,20}$/.test(number) || !number_(number)) return null;
     const key = key_(code,name,dob,group,number);
-    const store = PropertiesService.getScriptProperties();
     const text = store.getProperty(key);
     if (!text) return null;
     const grant = JSON.parse(text);
