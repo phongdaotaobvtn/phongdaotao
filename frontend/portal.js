@@ -1,30 +1,64 @@
 'use strict';
 
-// The only messages exchanged with the Google frame are startup signals.
-// Names, dates, codes and results stay in Google's frame.
-const app = document.getElementById('portal');
-const wait = document.getElementById('opening');
-const help = document.getElementById('connect');
-const statusText = document.getElementById('status');
-const loadingMessage = statusText.textContent;
-let channel, timer, waitingForLogin = false;
+const byId = id => document.getElementById(id);
+const form = byId('search');
+// Shared entry form code is inserted here at build time.
+const app = byId('portal');
+const opening = byId('opening');
+const help = byId('connect');
+let channel, port, timer, pending, ready, sent, waitingForLogin;
+
+function disconnect() {
+  clearTimeout(timer);
+  port?.close();
+  port = channel = pending = null;
+  ready = sent = waitingForLogin = false;
+}
+
+function unavailable() {
+  disconnect();
+  searching(false);
+  help.hidden = false;
+}
+
+function submitWhenReady() {
+  if (!ready || !pending || sent) return;
+  sent = true;
+  // One dedicated channel, one user-initiated submission. No results cross back.
+  port.postMessage(pending);
+  pending = null;
+  timer = setTimeout(unavailable,5000);
+}
 
 function start() {
   if (window.top !== window.self) return;
-  window.clearTimeout(timer);
-  waitingForLogin = false;
+  disconnect();
   channel = Array.from(crypto.getRandomValues(new Uint8Array(16)),
     n=>n.toString(16).padStart(2,'0')).join('');
   app.hidden = true;
-  wait.hidden = false;
+  opening.hidden = false;
   help.hidden = true;
-  statusText.textContent = loadingMessage;
+  message('error');
+  searching(false);
   app.src = app.dataset.url + '?portal=' + channel;
-  timer = window.setTimeout(()=>{
-    statusText.textContent = 'Chưa kết nối được với Google. Nếu đã đăng nhập, hãy thử lại.';
-    help.hidden = false;
-  },8000);
+  timer = setTimeout(unavailable,12000);
 }
+
+form.addEventListener('submit',event=>{
+  event.preventDefault();
+  if (pending || sent || window.top!==window) return;
+  message('error');
+  const data = collect();
+  if (!data) {
+    if (byId('error').hidden) message('error','Vui lòng nhập đầy đủ họ tên.');
+    return;
+  }
+  if (!channel) start();
+  formatBirth();
+  pending = data;
+  searching(true);
+  submitWhenReady();
+});
 
 function fromApp(source) {
   // HtmlService nests the actual form inside its own Google sandbox.
@@ -37,21 +71,35 @@ function fromApp(source) {
 }
 
 window.addEventListener('message',event=>{
-  if (!channel || typeof event.data !== 'string' ||
-      !/^https:\/\/(?:script\.google\.com|[a-z0-9.-]+\.googleusercontent\.com)$/.test(event.origin) ||
+  if (!channel || port || event.data !== 'cme:ready:'+channel ||
+      !/^https:\/\/(?:script\.google\.com|(?:[a-z0-9-]+[.-])?script\.googleusercontent\.com)$/.test(event.origin) ||
       !fromApp(event.source)) return;
-  if (event.data === 'cme:ready:'+channel) {
-    event.source.postMessage('cme:show:'+channel,event.origin);
-  } else if (event.data === 'cme:visible:'+channel) {
-    window.clearTimeout(timer);
-    wait.hidden = true;
-    app.hidden = false;
-    channel = null;
-    waitingForLogin = false;
-  }
+  const link = new MessageChannel();
+  port = link.port1;
+  port.onmessage = ({data})=>{
+    if (port!==link.port1) return;
+    if (data==='ready' && !ready) {
+      clearTimeout(timer);
+      ready = true;
+      submitWhenReady();
+    } else if (data==='accepted' && sent) {
+      disconnect();
+      form.reset();
+      document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+      opening.hidden = true;
+      app.hidden = false;
+      app.focus();
+    }
+  };
+  event.source.postMessage('cme:show:'+channel,event.origin,[link.port2]);
 });
 document.getElementById('retry').addEventListener('click',start);
 document.getElementById('login').addEventListener('click',()=>{waitingForLogin=true;});
 window.addEventListener('focus',()=>{if (waitingForLogin) start();});
+window.addEventListener('pagehide',()=>{
+  disconnect();
+  form.reset();
+  app.hidden = true;
+});
 window.addEventListener('pageshow',event=>{if (event.persisted) start();});
 start();

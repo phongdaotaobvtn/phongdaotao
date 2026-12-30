@@ -46,7 +46,7 @@ class PublicFiles(unittest.TestCase):
             self.build("")
         self.assertEqual(extra.read_bytes(), b"synthetic")
 
-    def test_apps_script_landing_does_not_collect_identity(self):
+    def test_apps_script_landing_has_local_entry_and_no_backend_submission(self):
         url = "https://script.google.com/macros/s/" + "A" * 75 + "/exec"
         demo = self.build("")
         self.assertIn("recordDetail", demo["index.html"])
@@ -54,10 +54,14 @@ class PublicFiles(unittest.TestCase):
         self.assertEqual(set(page), {"index.html", "logo-bvtn.png"})
         self.assertIn(f'data-url="{url}"', page["index.html"])
         self.assertIn('rel="preconnect" href="https://script.google.com"', page["index.html"])
-        self.assertIn('Đang tải trang tra cứu…', page["index.html"])
-        self.assertNotIn('<symbol ', page["index.html"])
+        self.assertNotIn('Đang tải trang tra cứu…', page["index.html"])
+        self.assertIn('id="name"', page["index.html"])
+        self.assertIn('id="dob"', page["index.html"])
+        self.assertEqual(page["index.html"].count('<input '), 2)
+        self.assertIn("form-action 'none'", page["index.html"])
+        self.assertIn("new MessageChannel()", page["index.html"])
         self.assertNotIn('#detailBody', page["index.html"])
-        self.assertLess(len(page["index.html"].encode()), 14000)
+        self.assertLess(len(page["index.html"].encode()), 22000)
         self.assertNotIn('<script src=', page["index.html"])
         self.assertNotIn('rel="stylesheet"', page["index.html"])
         for tag in ('script', 'style'):
@@ -65,7 +69,8 @@ class PublicFiles(unittest.TestCase):
             self.assertIn(f"{tag}-src '{build_pages.csp_hash(content)}'", page["index.html"])
         self.assertNotIn("unsafe-inline", page["index.html"])
         self.assertIn('frame-src https://script.google.com', page["index.html"])
-        for marker in ("<input", "Nguyễn Minh An", "<form", "drive.google.com", "Mở trang tra cứu"):
+        for marker in ('id="code"', "Nguyễn Minh An", 'id="records"', "drive.google.com", "Mở trang tra cứu",
+                       "localStorage", "sessionStorage", "fetch(", "XMLHttpRequest"):
             self.assertNotIn(marker, page["index.html"])
         for invalid in (url+"?name=test", url+"/", url.replace("/exec", "/dev"),
                         url.replace("script.google.com", "example.org")):
@@ -85,7 +90,7 @@ class PublicFiles(unittest.TestCase):
         self.assertEqual(set(page), {"index.html", "logo-bvtn.png"})
         html = page["index.html"]
         self.assertEqual(html.count(f'data-url="{app}"'), 1)
-        for marker in ("<form", "docs.google.com", "drive.google.com", 'name="demo"', 'src="app.js"'):
+        for marker in ('id="code"', "docs.google.com", "drive.google.com", 'name="demo"', 'src="app.js"'):
             self.assertNotIn(marker, html)
         override = "https://script.google.com/macros/s/" + "X" * 68 + "/exec"
         self.assertIn(override, self.build("", override, production=True)["index.html"])

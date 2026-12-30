@@ -27,11 +27,13 @@ let generation = 0;
 let expires = 0;
 const minutes = n => n * 60000;
 
+// entry:start
 function message(id, text = '') {
   const node = byId(id);
   node.textContent = text;
   node.hidden = !text;
 }
+// entry:end
 
 function choose(serial) {
   byId('personal').hidden = !serial;
@@ -42,15 +44,19 @@ function choose(serial) {
   message('error');
 }
 
+// entry:start
 function searching(active) {
   const submit = byId('submit');
-  submit.disabled = byId('serial').disabled = byId('personal').disabled = active;
+  submit.disabled = active;
+  for (const id of ['serial','personal','group']) {
+    if (byId(id)) byId(id).disabled = active;
+  }
   submit.setAttribute('aria-busy',String(active));
   submit.querySelector('span').textContent = active ? 'Đang tra cứu…' : 'Tra cứu';
   for (const input of form.querySelectorAll('input')) input.readOnly = active;
-  byId('group').disabled = active;
   message('progress',active ? 'Đang kiểm tra thông tin. Vui lòng giữ trang mở.' : '');
 }
+// entry:end
 
 function retire() {
   generation++;
@@ -76,6 +82,7 @@ function deadline(duration) {
   timer = setTimeout(retire, duration);
 }
 
+// entry:start
 function dateISO() {
   const raw = byId('dob').value.trim();
   const parts = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(raw) || /^(\d{2})(\d{2})(\d{4})$/.exec(raw);
@@ -108,6 +115,7 @@ function collect() {
   }
   return {name, dob};
 }
+// entry:end
 
 function element(tag, text) {
   const node = document.createElement(tag);
@@ -492,6 +500,7 @@ byId('check').addEventListener('click',check);
 byId('personal').addEventListener('click', () => choose(false));
 byId('serial').addEventListener('click', () => choose(true));
 byId('query').addEventListener('input',filterRecords);
+// entry:start
 byId('dob').addEventListener('blur',formatBirth);
 byId('dob').addEventListener('input',event => {
   if (/^\d{8}$/.test(event.target.value)) formatBirth();
@@ -500,6 +509,7 @@ document.querySelectorAll('[data-dialog]').forEach(button =>
   button.addEventListener('click',() => byId(button.dataset.dialog).showModal()));
 document.querySelectorAll('dialog .close').forEach(button =>
   button.addEventListener('click',() => button.closest('dialog').close()));
+// entry:end
 document.querySelectorAll('[data-clear]').forEach(button =>
   button.addEventListener('click',() => { retire(); byId('formTitle').focus(); }));
 window.addEventListener('pagehide',retire);
@@ -508,13 +518,15 @@ document.addEventListener('visibilitychange',() => {
   if (expires && Date.now() >= expires) retire();
 });
 if (direct) {
-  byId('dob').placeholder = 'DD/MM/YYYY';
   byId('serial').hidden = byId('serialGuide').hidden = true;
+  // entry:start
+  byId('dob').placeholder = 'DD/MM/YYYY';
   byId('name').placeholder = 'Họ tên đầy đủ, có hoặc không dấu';
   byId('nameGuide').textContent = 'Nhập đầy đủ họ tên và ngày sinh. Bạn có thể nhập không dấu. Nếu có nhiều tên cùng khớp, hãy nhập đúng dấu như trong hồ sơ.';
   byId('notice').textContent = 'Kết quả tự đóng sau 5 phút.';
   byId('realGuide').textContent = 'Nếu hồ sơ thiếu ngày sinh hoặc cần điều chỉnh thông tin, hãy liên hệ Phòng Đào tạo.';
   byId('policy').textContent = 'Trang đối chiếu họ tên và ngày sinh đầy đủ. Người khác biết cả hai thông tin này cũng có thể tra cứu.';
+  // entry:end
 } else if (drive) {
   byId('access').hidden = byId('access').disabled = false;
   byId('notice').textContent = 'Mã do Phòng Đào tạo cấp sau khi xác minh, dùng một lần trong 30 phút.';
@@ -554,7 +566,24 @@ function connectPortal(main) {
     main.removeAttribute('inert');
     main.hidden = false;
     byId('submit').disabled = false;
-    window.top.postMessage('cme:visible:'+channel,origin);
+    const port = event.ports[0];
+    // Older Pages clients still hand the entire UI to Google at startup.
+    if (!port) {
+      window.top.postMessage('cme:visible:'+channel,origin);
+      return;
+    }
+    port.onmessage = ({data})=>{
+      if (!data || typeof data.name!=='string' || data.name.length>120 ||
+          !data.name.trim() || typeof data.dob!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(data.dob)) return;
+      port.onmessage = null;
+      byId('name').value = data.name;
+      byId('dob').value = data.dob.split('-').reverse().join('/');
+      port.postMessage('accepted');
+      port.close();
+      if (direct) form.requestSubmit();
+      else byId('code').focus();
+    };
+    port.postMessage('ready');
   }
   window.addEventListener('message',accept);
   window.top.postMessage('cme:ready:'+channel,origin);

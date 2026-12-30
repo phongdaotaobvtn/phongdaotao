@@ -81,17 +81,21 @@ def launch_page(url):
         raise SystemExit("CME_WEBAPP_URL phải là địa chỉ triển khai Google Apps Script kết thúc bằng /exec.")
     files = demo_files()
     page = files.pop("index.html").decode()
-    del files["app.js"]
+    shared = re.findall(r'// entry:start(.*?)// entry:end', files.pop("app.js").decode(), re.S)
     bridge = ROOT / "frontend" / "portal.js"
     if bridge.resolve() != bridge or not bridge.is_file() or bridge.stat().st_nlink != 1:
         raise SystemExit("Tệp portal.js không hợp lệ.")
     # Start the Google frame without waiting for a second request for JS or CSS.
     # Browsers normalize CRLF before verifying inline CSP hashes.
     script = bridge.read_text(encoding="utf-8")
+    marker = "// Shared entry form code is inserted here at build time."
+    if len(shared) != 5 or script.count(marker) != 1:
+        raise SystemExit("Thiếu mã biểu mẫu tra cứu.")
+    script = script.replace(marker, "\n".join(shared)).replace("\r\n", "\n")
     style = files.pop("style.css").decode().replace("\r\n", "\n")
-    # Only the Google frame renders dialogs, filters, result cards and icons.
+    # Reuse the real form and its guides. Results and code entry stay in Google.
     style = re.sub(r"/\* lookup only \*/.*?/\* end lookup \*/", "", style, flags=re.S)
-    page = re.sub(r'<svg class="symbols".*?</svg>', "", page, flags=re.S)
+    page = re.sub(r'<symbol id="i-(?:cert|down|sort|back)".*?</symbol>', "", page, flags=re.S)
     if "</script" in script.lower() or "</style" in style.lower():
         raise SystemExit("Nội dung giao diện không hợp lệ.")
     page = page.replace('<meta name="demo" content="static">', '')
@@ -102,19 +106,22 @@ def launch_page(url):
     page = page.replace('<link rel="stylesheet" href="style.css">',
                         '<link rel="preconnect" href="https://script.google.com">\n'
                         f'  <style>{style}</style>')
-    page = page.replace('<main>', '<main id="opening">')
-    page = page.split('  <div id="home">')[0] + f"""
-  <section class="card">
-    <p id="status" role="status">Đang tải trang tra cứu…</p>
-    <div id="connect" hidden>
-      <a class="primary launch" id="login" rel="noopener noreferrer" target="_blank" href="https://accounts.google.com/">Đăng nhập Google</a>
-      <button id="retry" class="link alternative">Thử lại</button>
-      <p class="note">Sau khi đăng nhập, quay lại trang này. Nếu trình duyệt chặn cookie của Google trên trang này, biểu mẫu có thể không tải được.</p>
-    </div>
-    <noscript>Vui lòng bật JavaScript để tra cứu.</noscript>
-  </section>
-  <footer>Phòng Đào tạo · Bệnh viện Thống Nhất</footer>
-</main>
+    page = page.replace('<main>', '<main id="opening" hidden>')
+    page = re.sub(r'<fieldset id="(?:document|access)".*?</fieldset>', '', page, flags=re.S)
+    page = re.sub(r'<button [^>]*id="(?:serial|personal)".*?</button>', '', page)
+    page = re.sub(r'<section id="demo".*?(?=<p class="note">)', '', page, flags=re.S)
+    page = re.sub(r'<section id="results".*?(?=<footer>)', '', page, flags=re.S)
+    page = re.sub(r'<dialog id="recordDetail".*?</dialog>', '', page, flags=re.S)
+    page = re.sub(r'<p id="(?:serialGuide|demoGuide)".*?</p>', '', page)
+    page = page.replace('</form>', """
+      <div id="connect" hidden>
+        <p role="alert" class="note">Chưa kết nối được với Google. Nếu đã đăng nhập, hãy thử lại.</p>
+        <a class="primary launch" id="login" rel="noopener noreferrer" target="_blank" href="https://accounts.google.com/">Đăng nhập Google</a>
+        <button type="button" id="retry" class="link alternative">Thử lại</button>
+      </div>
+    </form>""")
+    page = page.split('</body>')[0] + f"""
+<noscript>Vui lòng bật JavaScript để tra cứu.</noscript>
 <iframe id="portal" title="Tra cứu hồ sơ CME" data-url="{url}" referrerpolicy="no-referrer"
         fetchpriority="high" sandbox="allow-scripts allow-same-origin allow-forms" hidden></iframe>
 <script>{script}</script>

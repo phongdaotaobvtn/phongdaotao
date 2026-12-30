@@ -70,12 +70,12 @@ h2 + p{margin-top:10px}
 .samples button:hover{color:white;background:var(--blue)}
 footer{margin-top:27px;padding:13px 1px 0;color:var(--muted);border-top:1px solid #d3e0ec;font-size:13px}
 footer .link{font-weight:400;color:inherit;font-size:inherit}
-/* lookup only */
 dialog{color:var(--ink);width:min(520px,92vw);max-height:90svh}
 dialog::backdrop{background:#0e315895}
 dialog .close{position:absolute;right:14px;top:15px;width:36px;border-radius:50%;background:#eef5fc}
 dialog h2{padding-right:26px}
 dialog p,#waiting>p{color:var(--muted);margin-top:15px}
+/* lookup only */
 .ticket{text-align:center;background:#edf5ff;color:var(--dark);padding:18px 0;border-radius:12px;margin-top:18px}
 .ticket strong{display:block;font-size:24px;letter-spacing:2px;font-family:ui-monospace,monospace}
 #pendingNotice{background:#fff6e5;color:#824c08}
