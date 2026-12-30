@@ -30,7 +30,7 @@ jobs:
           CME_ORIGIN: ${{ vars.CME_ORIGIN }}
           CME_WEBAPP_URL: ${{ vars.CME_WEBAPP_URL }}
         run: |
-          python3 scripts/build_pages.py
+          python3 scripts/build_pages.py --production
           python3 -m scripts.apps_script
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

@@ -16,11 +16,11 @@ class PublicFiles(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
 
-    def build(self, value, webapp=""):
+    def build(self, value, webapp="", *, production=False):
         with (patch.object(build_pages, "OUTPUT", self.root),
               patch.dict(os.environ, CME_ORIGIN=value, CME_WEBAPP_URL=webapp),
               redirect_stdout(StringIO())):
-            build_pages.main()
+            build_pages.main(production=production)
         return {file.name: (file.read_bytes() if file.suffix == ".png" else file.read_text(encoding="utf-8"))
                 for file in self.root.iterdir()}
 
@@ -65,6 +65,18 @@ class PublicFiles(unittest.TestCase):
         self.assertIn("const mode = 'apps'", bundle)
         self.assertIn("function portalHtml_()", bundle)
         self.assertNotIn("/spreadsheets/d/", bundle)
+
+    def test_production_uses_configured_public_app_only(self):
+        app = (build_pages.ROOT / "deploy" / "webapp.txt").read_text().strip()
+        page = self.build("", production=True)
+        self.assertEqual(set(page), {"index.html", "logo-bvtn.png", "style.css"})
+        html = page["index.html"]
+        self.assertEqual(html.count(f'href="{app}"'), 1)
+        for marker in ("<form", "<script", "docs.google.com", "drive.google.com", 'name="demo"'):
+            self.assertNotIn(marker, html)
+        override = "https://script.google.com/macros/s/" + "X" * 68 + "/exec"
+        self.assertIn(override, self.build("", override, production=True)["index.html"])
+        self.assertNotIn(app, self.build("https://portal.example.org", production=True)["index.html"])
 
     def test_reject_invalid_hosts(self):
         for origin in ("http://example.org", "https://localhost", "https://user.github.io",

@@ -1,5 +1,6 @@
 """Build only the public files for GitHub Pages, without accessing the database."""
 
+import argparse
 import base64
 import hashlib
 import os
@@ -82,9 +83,9 @@ def launch_page(url):
     page = page.split('  <div id="home">')[0] + f"""
   <section class="card">
     <h2>Tra cứu cá nhân</h2>
-    <p>Chuẩn bị họ tên, ngày sinh và mã dùng một lần do Phòng Đào tạo cấp.</p>
+    <p>Chuẩn bị họ tên, ngày sinh và mã dùng một lần do Phòng Đào tạo cấp. Mã có hiệu lực 30 phút.</p>
     <a class="primary launch" rel="noreferrer" href="{url}">Mở trang tra cứu</a>
-    <p class="note">Bạn sẽ nhập thông tin trên ứng dụng của Phòng Đào tạo tại Google.</p>
+    <p class="note"><svg aria-hidden="true"><use href="#i-lock"/></svg>Đăng nhập Google để tiếp tục. Chỉ nhập mã trong ứng dụng tra cứu.</p>
   </section>
   <footer>Phòng Đào tạo · Bệnh viện Thống Nhất</footer>
 </main></body></html>"""
@@ -92,9 +93,13 @@ def launch_page(url):
     return files
 
 
-def main():
+def main(*, production=False):
     origin = os.environ.get("CME_ORIGIN", "")
     webapp = os.environ.get("CME_WEBAPP_URL", "")
+    if production and not origin and not webapp:
+        webapp = (ROOT / "deploy" / "webapp.txt").read_text(encoding="utf-8").strip()
+        if not webapp:
+            raise SystemExit("Thiếu URL triển khai ứng dụng web.")
     if webapp and origin:
         raise SystemExit("Chỉ chọn một dịch vụ tra cứu.")
     files = launch_page(webapp) if webapp else ({"index.html": embed_page(origin)} if origin else demo_files())
@@ -116,4 +121,6 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--production", action="store_true")
+    main(production=parser.parse_args().production)
